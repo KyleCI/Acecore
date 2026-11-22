@@ -6,8 +6,8 @@
 // Ported from Dubem's "dspic collector_2" (2026-11-11): include/thermal.h,
 // src/thermal.cpp, include/pinDefines.h (FAN_PIN 25, NTC_PIN 36).
 // Caleb 2026-11-11 18:30 WAT: the NTC moved to GPIO33, over-temperature cutoff
-// and alert at 80 C. 2.5.41 (Caleb 21 Nov 2026 22:27 WAT): "I want the fan to turn
-// on at 60" -> fan ON at 60 C, OFF at 52 C (was ON 70 / OFF 60).
+// and alert at 80 C. 2.5.42 (Caleb 22 Nov 2026 20:41 WAT): "Let the fan come on at
+// 58 and off at 45" -> fan ON at 58 C, OFF at 45 C (was ON 60 / OFF 52 in 2.5.41).
 //
 // Divider from 3V3, centre tap to GPIO33 (ADC1_CH5):
 //   NTC_ON_LOW_SIDE 0 (Dubem default): 3V3 --[NTC]--+--[2k7]-- GND, pin volts rise when hot
@@ -15,7 +15,7 @@
 // Dubem recommends 100 nF from GPIO36 to GND.
 //
 // Fan on GPIO25, NPN/MOSFET low-side driver, HIGH = ON. Hysteresis:
-// ON at >= 60.0 C, OFF at <= 52.0 C (8 C band, 20 C below the 80 C cutoff).
+// ON at >= 58.0 C, OFF at <= 45.0 C (13 C band, 22 C below the 80 C cutoff).
 // Fail-safe: a sensor fault (open, short or
 // out of 0..150 C) forces the fan ON.
 //
@@ -32,8 +32,8 @@ namespace thermal {
 #define NTC_ON_LOW_SIDE 0
 #endif
 
-constexpr float kFanOnC = 60.0f;   // 2.5.41 (Caleb 21 Nov 2026): was 70
-constexpr float kFanOffC = 52.0f;  // 2.5.41: was 60. 8 C hysteresis so the fan does not chatter
+constexpr float kFanOnC = 58.0f;   // 2.5.42 (Caleb 22 Nov 2026 20:41 WAT): was 60
+constexpr float kFanOffC = 45.0f;  // 2.5.42: was 52. 13 C hysteresis so the fan does not chatter
 static_assert(kFanOffC < kFanOnC, "fan hysteresis");
 constexpr float kCutoffC = 80.0f;      // latch the over-temperature cutoff at or above this
 constexpr float kOnAllowedBelowC = 70.0f;  // a latched unit accepts a user ON only below this
