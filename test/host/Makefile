@@ -35,9 +35,12 @@ check_dsp_bms:
 	./check_dsp_bms_jbd15
 	./check_dsp_bms_stm
 	./check_dsp_bms_stm_jbd
-run: host_tests jbd_host_tests check_dsp_bms
+# 2.5.42 LoRa socket link: collector parser/builder vs the AcePlug LoRa socket 1.0.3-lora source (aceplug-lora-firmware).
+lora_socket_compat: test_lora_socket_compat.cpp $(SRC)/lora_socket_proto.cpp lora_socket_compat.sh
+	sh ./lora_socket_compat.sh
+run: host_tests jbd_host_tests check_dsp_bms lora_socket_compat
 	./host_tests
 	./jbd_host_tests
 clean:
-	rm -f host_tests jbd_host_tests check_dsp_bms_jbd35 check_dsp_bms_jbd15 check_dsp_bms_stm_jbd check_dsp_bms_5kw check_dsp_bms_35kw check_dsp_bms_15kw check_dsp_bms_jbd check_dsp_bms_stm
-.PHONY: all run clean check_dsp_bms
+	rm -f lora_socket_compat host_tests jbd_host_tests check_dsp_bms_jbd35 check_dsp_bms_jbd15 check_dsp_bms_stm_jbd check_dsp_bms_5kw check_dsp_bms_35kw check_dsp_bms_15kw check_dsp_bms_jbd check_dsp_bms_stm
+.PHONY: all run clean check_dsp_bms lora_socket_compat

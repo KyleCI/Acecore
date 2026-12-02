@@ -18,3 +18,4 @@ tools/__pycache__/
 
 .DS_Store
 **/.DS_Store
+test/host/lora_socket_compat

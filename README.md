@@ -283,6 +283,7 @@ REBOOT
 - **2.5.40 is an EVENT/DEMO build only, not for customer units:** it carries the existing reference ESP-NOW keys compiled in (`POWERCELL_ESPNOW_EVENT_KEYS=1`, local gitignored `include/espnow_pairing.h`). Rotate the keys and drop the flag before any customer build.
 - **2.5.40-jbd** (EVENT/DEMO ONLY, Caleb 20 Nov 2026): the same 2.5.40 images with the JBD BMS (9600 8N1, RX17/TX16) instead of JK-PB, envs `esp32dev_<model>_jbd`. The plain envs stay JK-PB.
 - **AcePlug ESP-NOW socket 1.1.0-espnow-event** (`aceplug-espnow-firmware/`, EVENT/DEMO ONLY, same keys): the plug image for 2.5.40, 10 A trip / 8 A warning. See its README.
+- **AcePlug LoRa socket 1.0.3-lora** (`aceplug-lora-firmware/`, env `aceplug_lora`): the LoRa plug for the 12 `*_lora` collector envs (`esp32dev_<model>[_jbd]_lora`, 2.5.42-lora). The default collector envs are ESP-NOW and cannot hear it. No keys. See its README.
 - **Version:** the six product images report `2.5.40` (2.5.40: smart sockets over ESP-NOW, LoRa compiled out, `docs/ESPNOW_SOCKETS.md`; 2.5.38: LoRa smart sockets on the DSP images too; 2.5.39: socket schedules and shed rules on DSP) (2.5.34 is reserved for the unreleased GPIO15 momentary-press build on PR #5, not in this line). Publish each under kind `collector` and its own model (`docs/OTA_HARDWARE_MODEL.md`).
 - **STM32 link:** the STM32 still sends 9600 text, so the default `legacy_text` works with today's STM32 firmware. Switch both sides to framed together.
 

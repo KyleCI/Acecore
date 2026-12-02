@@ -1,5 +1,14 @@
 # Collector firmware changelog
 
+## 2.5.42-lora / 2.5.42-jbd-lora + AcePlug LoRa socket 1.0.3-lora (Caleb t637u, 3 Dec 2026) - LoRa socket link, NO keys
+
+Caleb: "give me the code for the smart socket compatible with the latest collector firmware, using lora". Branch `cursor/lora-socket-2542` off `cursor/espnow-socket-2540` (095ced5). Build and host tests only, not tested on a unit or on air.
+
+- The default 2.5.42 / 2.5.42-jbd envs are unchanged: ESP-NOW sockets, LoRa compiled out. They cannot hear a LoRa plug.
+- New: 12 collector envs `esp32dev_{dsp011,stm01}_{5kw,35kw,15kw}[_jbd]_lora`. Same as the matching default env except `${common.socket_link_lora}` (FEATURE_LORA=1, FEATURE_ESPNOW_SOCKETS=0, so the existing `sockets_lora.cpp` runs), no POWERCELL_ESPNOW_EVENT_KEYS (no `espnow_pairing.h` needed) and version `2.5.42-lora` / `2.5.42-jbd-lora`. Same OTA models. Radio: SX1278 433 MHz, sync 0xF1, SF9 / BW125k / CR4-5 / preamble 12 / CRC on, collector CS IO4 / RST IO26 / DIO0 polled.
+- New: `aceplug-lora-firmware/` (env `aceplug_lora`), the AcePlug v0.1 LoRa socket 1.0.3 (aceplug_fw_v01_fix3, 4 Nov 2026) as `1.0.3-lora`: 10 A trip / 8 A warn (clear 7 A), 3 trips in 5 min lockout (BOOT 3 s or RESET_LOCKOUT), SET_LIMIT 1..10 A, command-id dedupe, sticky ACK, ZMCT103 noise removal. Only change from 1.0.3: relay pin from `-D ACEPLUG_RELAY_PIN` (default 15, v0.1). Plaintext, no key or pairing file. The `smart-socket-firmware/` folder in the repo is the older 1.0.0 and is left as is.
+- Host test `lora_socket_compat` (`make -C test/host lora_socket_compat`): radio profile constants equal on both sides, socket telemetry strings (normal, ACK, OVERCURRENT, WARN, LOCKOUT) parse in the collector, collector commands (RELAY_ON/OFF, RESET_LOCKOUT, SET_LIMIT with clamp) satisfy the socket's command rules. `test_lora_envs_2542` checks the 12 envs.
+
 ## 2.5.42 / 2.5.42-jbd (DSP fan ON at 58 C / OFF at 45 C, Caleb 22 Nov 2026 20:41 WAT) - EVENT/DEMO BUILD ONLY
 
 **EVENT/DEMO ONLY. Not for customer units. Keys must rotate before customer builds.** Caleb: "Let the fan come on at 58 and off at 45". On top of 2.5.41 (cab39c0), branch `cursor/espnow-socket-2540`. Build only, not tested on a unit.

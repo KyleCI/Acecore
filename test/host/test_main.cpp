@@ -3500,7 +3500,8 @@ static void test_prime_15_2533() {  // 2.5.33: Powercell Prime 1.5 kVA, PROVISIO
   CHECK(ini.find("POWERCELL_HARDWARE_MODEL=\\\"pc-stm01-15kw\\\"") != std::string::npos);
   CHECK(ini.find("POWERCELL_FACTORY_VARIANT=\\\"pc-dsp011-15kw\\\"") != std::string::npos);
   CHECK(ini.find("POWERCELL_FACTORY_RATED_ACTIVE_W=1500") != std::string::npos);
-  CHECK(count_of(ini, "[env:esp32dev_") == 12 && count_of(ini, "_jbd]") == 6);  // 6 JK-PB + 6 JBD (2.5.40-jbd)
+  // 6 JK-PB + 6 JBD (2.5.40-jbd) ESP-NOW envs, plus 12 *_lora envs (t637u, LoRa-socket collector images).
+  CHECK(count_of(ini, "[env:esp32dev_") == 24 && count_of(ini, "_jbd]") == 6 && count_of(ini, "_lora]") == 12 && count_of(ini, "_jbd_lora]") == 6);
   CHECK(count_of(ini, "POWERCELL_FIRMWARE_VERSION=\\\"2.5.42\\\"") == 6);  // 2.5.42 fan ON 58 C / OFF 45 C, 2.5.41 fan ON 60 C, 2.5.40 ESP-NOW sockets, 2.5.39 DSP socket rules, 2.5.38 LoRa on DSP (2.5.37 floor 0.2 A); 2.5.34 reserved
   CHECK(ini.find("POWERCELL_FIRMWARE_VERSION=\\\"2.5.32\\\"") == std::string::npos);
   // The STM 15kw image carries no factory rating, like the other STM images.
@@ -3866,6 +3867,25 @@ static void test_jbd_envs_2540() {
   CHECK(JBD_BMS_BAUD == 9600);
 }
 
+// t637u (3 Dec 2026): 12 *_lora collector envs talk LoRa to the AcePlug LoRa socket; the 12 default envs stay ESP-NOW.
+static void test_lora_envs_2542() {
+  std::string ini = slurp("../../platformio.ini");
+  static char b[32768]; CHECK(ini.size() < sizeof b);
+  memcpy(b, ini.c_str(), ini.size() + 1);
+  const char *models[6] = {"dsp011_5kw", "dsp011_35kw", "dsp011_15kw", "stm01_5kw", "stm01_35kw", "stm01_15kw"};
+  for (int i = 0; i < 6; ++i) for (int j = 0; j < 2; ++j) {
+    char base[64], lora[72], ver[48];
+    snprintf(base, sizeof base, "esp32dev_%s%s", models[i], j ? "_jbd" : "");
+    snprintf(lora, sizeof lora, "%s_lora", base);
+    snprintf(ver, sizeof ver, "POWERCELL_FIRMWARE_VERSION=\\\"2.5.42%s-lora\\\"", j ? "-jbd" : "");
+    CHECK(flag_in_env(b, lora, "${common.socket_link_lora}") && !flag_in_env(b, lora, "${common.socket_link}\n"));
+    CHECK(!flag_in_env(b, lora, "POWERCELL_ESPNOW_EVENT_KEYS") && !flag_in_env(b, lora, "FEATURE_ESPNOW_SOCKETS=1"));
+    CHECK(flag_in_env(b, lora, ver));
+    CHECK(!flag_in_env(b, base, "socket_link_lora"));                      // default env still ESP-NOW
+    CHECK(flag_in_env(b, lora, j ? "${common.bms_jbd}" : "DSP_BMS_JKPB=1") || i >= 3);  // BMS choice carried over
+  }
+}
+
 int main() {
   test_live(); test_live_grid(); test_xfer4(); test_solar_view(); test_solar_energy(); test_app_power_kw();
   test_legacy_replies();
@@ -3878,7 +3898,7 @@ int main() {
   test_sha256(); test_passcode(); test_limiter(); test_pairs_sessions(); test_wifi_ap_policy(); test_wifi_scan_ctl(); test_sd_mount_dram(); test_heap_headroom_2530(); test_factory_reset_scope(); test_ws_rules();
   test_legacy_event_lines(); test_events_engine(); test_lora_proto(); test_socket_rules();
   test_payment_lock(); test_ac_limit_events(); test_lan_ota(); test_stm_save_interval(); test_ota_errors(); test_ota_boot(); test_ota_task_stage(); test_ota_stale_job();
-  test_false_alerts_2531(); test_product_names_2532(); test_prime_15_2533(); test_socket_power_2536(); test_dsp_lora_2538(); test_dsp_socket_rules_2539(); test_espnow_2540(); test_aceplug_espnow_110(); test_jbd_envs_2540();
+  test_false_alerts_2531(); test_product_names_2532(); test_prime_15_2533(); test_socket_power_2536(); test_dsp_lora_2538(); test_dsp_socket_rules_2539(); test_espnow_2540(); test_aceplug_espnow_110(); test_jbd_envs_2540(); test_lora_envs_2542();
   printf("%d passed, %d failed\n", g_pass, g_fail);
   return g_fail ? 1 : 0;
 }
