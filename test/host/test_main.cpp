@@ -3186,7 +3186,7 @@ static void test_lan_ota() {  // local hotspot OTA (POST /ota), ported from coll
     TagScanner sr(pre), s35("POWERCELL_FW|collector|pc-dsp011-35kw|"); uint8_t b[1500]; size_t k;
     while ((k = fread(b, 1, sizeof b, f)) > 0) { sr.feed(b, k); s35.feed(b, k); }
     fclose(f);
-    CHECK(sr.found() && sr.version() == "2.5.42" && !s35.found());
+    CHECK(sr.found() && sr.version() == "2.5.44" && !s35.found());
   }
 }
 
@@ -3503,7 +3503,7 @@ static void test_prime_15_2533() {  // 2.5.33: Powercell Prime 1.5 kVA, PROVISIO
   CHECK(ini.find("POWERCELL_FACTORY_RATED_ACTIVE_W=1500") != std::string::npos);
   // 6 JK-PB + 6 JBD (2.5.40-jbd) ESP-NOW envs, plus 12 *_lora envs (t637u, LoRa-socket collector images).
   CHECK(count_of(ini, "[env:esp32dev_") == 24 && count_of(ini, "_jbd]") == 6 && count_of(ini, "_lora]") == 12 && count_of(ini, "_jbd_lora]") == 6);
-  CHECK(count_of(ini, "POWERCELL_FIRMWARE_VERSION=\\\"2.5.42\\\"") == 6);  // 2.5.42 fan ON 58 C / OFF 45 C, 2.5.41 fan ON 60 C, 2.5.40 ESP-NOW sockets, 2.5.39 DSP socket rules, 2.5.38 LoRa on DSP (2.5.37 floor 0.2 A); 2.5.34 reserved
+  CHECK(count_of(ini, "POWERCELL_FIRMWARE_VERSION=\\\"2.5.44\\\"") == 6);  // 2.5.44 ota_check_now; 2.5.42 fan ON 58 C / OFF 45 C, 2.5.41 fan ON 60 C, 2.5.40 ESP-NOW sockets, 2.5.39 DSP socket rules, 2.5.38 LoRa on DSP (2.5.37 floor 0.2 A); 2.5.34 reserved
   CHECK(ini.find("POWERCELL_FIRMWARE_VERSION=\\\"2.5.32\\\"") == std::string::npos);
   // The STM 15kw image carries no factory rating, like the other STM images.
   char buf[16384]; CHECK(ini.size() < sizeof buf);
@@ -3742,7 +3742,7 @@ static void test_espnow_2540() {
     CHECK(!flag_in_env(buf, env, "${common.socket_link_lora}"));
     CHECK(!flag_in_env(buf, env, "FEATURE_LORA=1"));
     CHECK(!flag_in_env(buf, env, "POWERCELL_BMS_JBD=1") && !flag_in_env(buf, env, "${common.bms_jbd}"));
-    CHECK(flag_in_env(buf, env, "POWERCELL_FIRMWARE_VERSION=\\\"2.5.42\\\""));
+    CHECK(flag_in_env(buf, env, "POWERCELL_FIRMWARE_VERSION=\\\"2.5.44\\\""));
   }
   CHECK(ini.find("2.5.39\\\"") == std::string::npos);
   std::string cfg = slurp("../../include/config.h");
@@ -3855,11 +3855,11 @@ static void test_jbd_envs_2540() {
     const bool dsp = i < 3;
     // JBD env: ESP-NOW + event keys, JBD poller, same OTA model, 2.5.40-jbd.
     CHECK(flag_in_env(b, jbd, "${common.socket_link}") && flag_in_env(b, jbd, "${common.bms_jbd}"));
-    CHECK(flag_in_env(b, jbd, "POWERCELL_FIRMWARE_VERSION=\\\"2.5.42-jbd\\\"") && flag_in_env(b, jbd, model));
+    CHECK(flag_in_env(b, jbd, "POWERCELL_FIRMWARE_VERSION=\\\"2.5.44-jbd\\\"") && flag_in_env(b, jbd, model));
     CHECK(!flag_in_env(b, jbd, "socket_link_lora") && !flag_in_env(b, jbd, "FEATURE_LORA=1") && !flag_in_env(b, jbd, "DSP_BMS_JKPB=1"));
     if (dsp) CHECK(flag_in_env(b, jbd, "DSP_BMS_JKPB=0") && flag_in_env(b, jbd, "DSP_BMS_UART_SWAP=0") && flag_in_env(b, jbd, "--wrap=uart_write_bytes"));
     // JK env untouched: JK-PB, 2.5.40.
-    CHECK(flag_in_env(b, jk, "POWERCELL_FIRMWARE_VERSION=\\\"2.5.42\\\"") && flag_in_env(b, jk, "${common.socket_link}"));
+    CHECK(flag_in_env(b, jk, "POWERCELL_FIRMWARE_VERSION=\\\"2.5.44\\\"") && flag_in_env(b, jk, "${common.socket_link}"));
     CHECK(!flag_in_env(b, jk, "${common.bms_jbd}") && !flag_in_env(b, jk, "POWERCELL_BMS_JBD") && !flag_in_env(b, jk, "2.5.40-jbd\\\""));
     if (dsp) CHECK(flag_in_env(b, jk, "DSP_BMS_JKPB=1"));
   }
@@ -3878,7 +3878,7 @@ static void test_lora_envs_2542() {
     char base[64], lora[72], ver[48];
     snprintf(base, sizeof base, "esp32dev_%s%s", models[i], j ? "_jbd" : "");
     snprintf(lora, sizeof lora, "%s_lora", base);
-    snprintf(ver, sizeof ver, "POWERCELL_FIRMWARE_VERSION=\\\"2.5.42%s-lora\\\"", j ? "-jbd" : "");
+    snprintf(ver, sizeof ver, "POWERCELL_FIRMWARE_VERSION=\\\"2.5.44%s-lora\\\"", j ? "-jbd" : "");
     CHECK(flag_in_env(b, lora, "${common.socket_link_lora}") && !flag_in_env(b, lora, "${common.socket_link}\n"));
     CHECK(!flag_in_env(b, lora, "POWERCELL_ESPNOW_EVENT_KEYS") && !flag_in_env(b, lora, "FEATURE_ESPNOW_SOCKETS=1"));
     CHECK(flag_in_env(b, lora, ver));
