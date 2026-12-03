@@ -20,6 +20,7 @@
 #include "config.h"
 #include "local_auth.h"
 #include "ota_gate.h"
+#include "ota_check_now.h"
 #include "ota_errors.h"
 #include <heap_guard.h>
 #include "heapguard.h"
@@ -50,6 +51,7 @@ std::atomic<bool> g_running{false}, g_updating{false};
 bool g_pending = false, g_confirmed = false;
 uint32_t g_nextCheck = 0, g_healthySince = 0;
 pc::OtaGate g_gate;
+pc::otanow::Gate g_checkNow;  // {"type": "ota_check_now"}: one ota_check on the next pass
 String g_status = "idle", g_error, g_detail, g_deployment, g_installing;
 // OTA check transport (WS first, HTTPS fallback) and the TLS memory guards.
 pc::OtaTransport g_tx;
@@ -934,6 +936,7 @@ void service(bool healthy) {
   }  // install wants the network
   if (g_running) return;
   if (g_wsOffer.set) {  // ota_available over the WS: no HTTPS check needed, go straight to the install path
+    g_checkNow.sent();    // this check already has its answer; do not check again on top of the install
     g_job = g_wsOffer; g_wsOffer = Offer();
     if (!g_gate.start()) { g_job = Offer(); return; }
     g_running = true;
@@ -946,45 +949,80 @@ void service(bool healthy) {
   }
   if (g_tx.waiting()) {
     if (!g_tx.timedOut(now)) return;
-    if (!g_tx.httpsAllowed()) {
+    if (g_checkNow.due(now)) {
+      // No reply before the window expired. The owner already allowed the download,
+      // so check again now instead of the 60 s periodic retry.
+      LOGW("OTA", "WS_CHECK_TIMEOUT", "no ota_available/ota_none within %lu s; ota_check_now, checking again",
+           (unsigned long)(pc::OtaTransport::kWsReplyMs / 1000));
+    } else if (!g_tx.httpsAllowed()) {
       // v11: the server supports OTA over WS (or has not been ruled out): retry over the WS
       // once it has been up kSettleMs. No HTTPS fallback just because one reply was lost.
       LOGW("OTA", "WS_CHECK_TIMEOUT", "no ota_available/ota_none within %lu s; retrying over WS (ota_ws_seen=%d)",
            (unsigned long)(pc::OtaTransport::kWsReplyMs / 1000), g_tx.seenYes());
       g_nextCheck = now + 60000;
       return;
+    } else {
+      LOGW("OTA", "WS_CHECK_TIMEOUT", "no reply within %lu s and no ota_ws over %u WS cycles; HTTPS check",
+           (unsigned long)(pc::OtaTransport::kWsReplyMs / 1000), (unsigned)pc::OtaTransport::kFallbackCycles);
+      g_forceHttps = true; g_nextCheck = now;
     }
-    LOGW("OTA", "WS_CHECK_TIMEOUT", "no reply within %lu s and no ota_ws over %u WS cycles; HTTPS check",
-         (unsigned long)(pc::OtaTransport::kWsReplyMs / 1000), (unsigned)pc::OtaTransport::kFallbackCycles);
-    g_forceHttps = true; g_nextCheck = now;
   }
-  if ((int32_t)(now - g_nextCheck) < 0 || WiFi.status() != WL_CONNECTED) return;
+  if (WiFi.status() != WL_CONNECTED) return;
+  if (!g_checkNow.due(now) && (int32_t)(now - g_nextCheck) < 0) return;
   if (net::networkMode() == pc::onb::NetMode::HotspotOnly) return;  // v14: cloud idle, no checks
   if (settings::apiKey().isEmpty()) return;
   // v10 bench (368883): a due 5-min check found the WS just dropped (-76 recv failed);
   // useWs(false) sent it to the HTTPS fallback even though hello_ack had said ota_ws=1.
   // v11: plan() waits for the WS to be back for 30 s instead; HTTPS only per OtaTransport.
   pc::OtaTransport::Plan plan = g_forceHttps ? pc::OtaTransport::Https : g_tx.plan(backend::connected(), backend::connectedForMs());
-  if (plan == pc::OtaTransport::Wait) { g_nextCheck = now + 5000; return; }
+  // The socket that delivered {"type": "ota_check_now"} is up: send ota_check on
+  // it now, without the 30 s settle the periodic check uses after a reconnect.
+  const bool checkNow = g_checkNow.due(now);
+  if (pc::otanow::overSocket(checkNow, backend::connected())) plan = pc::OtaTransport::Ws;
+  if (plan == pc::OtaTransport::Wait) {
+    const uint32_t wait = checkNow ? pc::otanow::kRetryMs : 5000;
+    g_nextCheck = now + wait;
+    if (checkNow) g_checkNow.postpone(g_nextCheck);
+    return;
+  }
   if (plan == pc::OtaTransport::Ws) {
     if (backend::sendOtaCheck(g_confirmed, g_status.c_str(), g_error.c_str(), g_detail.c_str(), g_deployment.c_str())) {
       g_tx.sent(now);
+      g_checkNow.sent();
       g_nextCheck = now + OTA_CHECK_PERIOD_MS + (esp_random() % 30000);
-      LOGI("OTA", "WS_CHECK", "sent ota_check fw=%s", POWERCELL_FIRMWARE_VERSION);
-    } else g_nextCheck = now + 15000;
+      if (checkNow) LOGI("OTA", "WS_CHECK", "sent ota_check fw=%s ota_check_now=1", POWERCELL_FIRMWARE_VERSION);
+      else LOGI("OTA", "WS_CHECK", "sent ota_check fw=%s", POWERCELL_FIRMWARE_VERSION);
+    } else {
+      const uint32_t wait = checkNow ? pc::otanow::kRetryMs : 15000;
+      g_nextCheck = now + wait;
+      if (checkNow) g_checkNow.postpone(g_nextCheck);
+    }
     return;
   }
   // HTTPS fallback (ota_ws never true this boot over 3 WS cycles). One TLS session
   // at a time: wait until the WS handshake is long done and the memory guard passes.
-  if (backend::connected() && backend::connectedForMs() < 30000) { g_nextCheck = now + 15000; return; }
+  if (backend::connected() && backend::connectedForMs() < 30000) {
+    g_nextCheck = now + 15000;
+    if (g_checkNow.due(now)) g_checkNow.postpone(g_nextCheck);
+    return;
+  }
   // v10: the WS TLS session (~40 KB) and a second handshake do not fit together: with the
   // WS up, heap_min fell to ~44 KB and mbedTLS failed the ECDSA P-384 chain checks for lack
   // of memory, which it reports as -9984 "X509 certificate verification failed". So the WS
   // is released for the check (it reconnects as soon as the check task ends) and the
   // memory guard is evaluated after that, on the heap the HTTPS session will really get.
-  if (backend::connected() && !backend::pauseForOta()) { g_nextCheck = now + 5000; return; }
-  if (!heapguard::tlsAllowed(g_checkBackoff, "ota_check")) { g_nextCheck = now + g_checkBackoff.delayMs(); return; }
+  if (backend::connected() && !backend::pauseForOta()) {
+    g_nextCheck = now + 5000;
+    if (g_checkNow.due(now)) g_checkNow.postpone(g_nextCheck);
+    return;
+  }
+  if (!heapguard::tlsAllowed(g_checkBackoff, "ota_check")) {
+    g_nextCheck = now + g_checkBackoff.delayMs();
+    if (g_checkNow.due(now)) g_checkNow.postpone(g_nextCheck);
+    return;
+  }
   LOGI("OTA", "HTTPS_CHECK", "ws released; free_heap=%lu largest=%lu", (unsigned long)heapguard::freeNow(), (unsigned long)heapguard::largestNow());
+  g_checkNow.sent();
   g_forceHttps = false;
   g_nextCheck = now + OTA_CHECK_PERIOD_MS + (esp_random() % 30000);
   g_job = Offer();
@@ -1000,7 +1038,10 @@ bool pendingVerify() { return g_pending && !g_confirmed; }
 bool confirmed() { return g_confirmed; }
 const char *status() { return g_status.c_str(); }
 const char *version() { return POWERCELL_FIRMWARE_VERSION; }
-void checkSoon() { g_nextCheck = millis() + 1000; }
+void checkSoon() {
+  if (!g_checkNow.arm(millis())) return;
+  LOGI("OTA", "CHECK_NOW", "ota_check next pass");
+}
 
 void wsConnected() { g_tx.wsConnected(); }
 void wsDown() {

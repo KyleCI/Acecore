@@ -1,5 +1,12 @@
 # Collector firmware changelog
 
+## 2.5.44 / 2.5.44-jbd / 2.5.44-lora / 2.5.44-jbd-lora (Caleb 3 Dec 2026) - OTA check as soon as the owner allows the download
+
+Caleb: "AFTER ACCEPTING UPDATE ON APP, LET UPDATE BE DONE IMMEDIATELY", then "Give it a new number" / "Do 2.5.44". On top of the 2.5.42-lora line, branch `cursor/ota-check-now-6322`. Source only. Not flashed, not published.
+
+- When the command pump sends `{"type": "ota_check_now"}`, a connected unit sends its normal `ota_check` on the next loop pass instead of waiting up to about 5 minutes. Nothing downloads, installs, or restarts until the server answers that check with `ota_available`. An awaiting target still gets `ota_none`. The offer does not expire. Units still on 2.5.42 ignore the frame. No ack.
+- Version `2.5.44` on the six JK-PB envs, `2.5.44-jbd` on the six JBD envs, `2.5.44-lora` on the six JK LoRa envs, `2.5.44-jbd-lora` on the six JBD LoRa envs. Same suffixes, same OTA models, same socket link and fan thresholds as 2.5.42.
+
 ## 2.5.42-lora / 2.5.42-jbd-lora + AcePlug LoRa socket 1.0.3-lora (Caleb t637u, 3 Dec 2026) - LoRa socket link, NO keys
 
 Caleb: "give me the code for the smart socket compatible with the latest collector firmware, using lora". Branch `cursor/lora-socket-2542` off `cursor/espnow-socket-2540` (095ced5). Build and host tests only, not tested on a unit or on air.

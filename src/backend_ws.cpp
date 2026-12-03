@@ -18,6 +18,7 @@
 #include "offline_queue.h"
 #include "onboarding.h"
 #include "ota.h"
+#include "ota_check_now.h"
 #include "ota_errors.h"
 #include "heapguard.h"
 #include "settings.h"
@@ -494,6 +495,9 @@ void incoming(uint8_t *payload, size_t length) {
   else if (type == "unclaim") { onboarding::handleUnclaim(doc); sendHello(); }
   else if (type == "hello_ack") { if (doc["ota_ws"].is<bool>()) ota::wsSupport(doc["ota_ws"].as<bool>()); }
   else if (type == "ota_available" || type == "ota_none") ota::wsReply(doc);
+  // {"type": "ota_check_now"} from the command pump. No other keys, no ack.
+  // Unknown to 2.5.42, so those units ignore it. Does not download by itself.
+  else if (pc::otanow::classify(type.c_str()) == pc::otanow::Frame::CheckNow) ota::checkSoon();
   else if (type == "cmd") handleCmd(doc);
   else if (type == "event_ack") { if (String(doc["event"] | "") == "factory_reset") { fid::clearResetPending(); LOGI("WS", "RESET_ACKED", "factory_reset event acknowledged"); } }
 }

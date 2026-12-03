@@ -9,6 +9,7 @@
 #include "jk_bms.h"
 #include "power_policy.h"
 #include "ota_gate.h"
+#include "ota_check_now.h"
 #include "heap_guard.h"
 #include "local_auth.h"
 #include "ring_queue.h"
@@ -3185,7 +3186,7 @@ static void test_lan_ota() {  // local hotspot OTA (POST /ota), ported from coll
     TagScanner sr(pre), s35("POWERCELL_FW|collector|pc-dsp011-35kw|"); uint8_t b[1500]; size_t k;
     while ((k = fread(b, 1, sizeof b, f)) > 0) { sr.feed(b, k); s35.feed(b, k); }
     fclose(f);
-    CHECK(sr.found() && sr.version() == "2.5.42" && !s35.found());
+    CHECK(sr.found() && sr.version() == "2.5.44" && !s35.found());
   }
 }
 
@@ -3502,7 +3503,7 @@ static void test_prime_15_2533() {  // 2.5.33: Powercell Prime 1.5 kVA, PROVISIO
   CHECK(ini.find("POWERCELL_FACTORY_RATED_ACTIVE_W=1500") != std::string::npos);
   // 6 JK-PB + 6 JBD (2.5.40-jbd) ESP-NOW envs, plus 12 *_lora envs (t637u, LoRa-socket collector images).
   CHECK(count_of(ini, "[env:esp32dev_") == 24 && count_of(ini, "_jbd]") == 6 && count_of(ini, "_lora]") == 12 && count_of(ini, "_jbd_lora]") == 6);
-  CHECK(count_of(ini, "POWERCELL_FIRMWARE_VERSION=\\\"2.5.42\\\"") == 6);  // 2.5.42 fan ON 58 C / OFF 45 C, 2.5.41 fan ON 60 C, 2.5.40 ESP-NOW sockets, 2.5.39 DSP socket rules, 2.5.38 LoRa on DSP (2.5.37 floor 0.2 A); 2.5.34 reserved
+  CHECK(count_of(ini, "POWERCELL_FIRMWARE_VERSION=\\\"2.5.44\\\"") == 6);  // 2.5.44 ota_check_now; 2.5.42 fan ON 58 C / OFF 45 C, 2.5.41 fan ON 60 C, 2.5.40 ESP-NOW sockets, 2.5.39 DSP socket rules, 2.5.38 LoRa on DSP (2.5.37 floor 0.2 A); 2.5.34 reserved
   CHECK(ini.find("POWERCELL_FIRMWARE_VERSION=\\\"2.5.32\\\"") == std::string::npos);
   // The STM 15kw image carries no factory rating, like the other STM images.
   char buf[16384]; CHECK(ini.size() < sizeof buf);
@@ -3741,7 +3742,7 @@ static void test_espnow_2540() {
     CHECK(!flag_in_env(buf, env, "${common.socket_link_lora}"));
     CHECK(!flag_in_env(buf, env, "FEATURE_LORA=1"));
     CHECK(!flag_in_env(buf, env, "POWERCELL_BMS_JBD=1") && !flag_in_env(buf, env, "${common.bms_jbd}"));
-    CHECK(flag_in_env(buf, env, "POWERCELL_FIRMWARE_VERSION=\\\"2.5.42\\\""));
+    CHECK(flag_in_env(buf, env, "POWERCELL_FIRMWARE_VERSION=\\\"2.5.44\\\""));
   }
   CHECK(ini.find("2.5.39\\\"") == std::string::npos);
   std::string cfg = slurp("../../include/config.h");
@@ -3854,11 +3855,11 @@ static void test_jbd_envs_2540() {
     const bool dsp = i < 3;
     // JBD env: ESP-NOW + event keys, JBD poller, same OTA model, 2.5.40-jbd.
     CHECK(flag_in_env(b, jbd, "${common.socket_link}") && flag_in_env(b, jbd, "${common.bms_jbd}"));
-    CHECK(flag_in_env(b, jbd, "POWERCELL_FIRMWARE_VERSION=\\\"2.5.42-jbd\\\"") && flag_in_env(b, jbd, model));
+    CHECK(flag_in_env(b, jbd, "POWERCELL_FIRMWARE_VERSION=\\\"2.5.44-jbd\\\"") && flag_in_env(b, jbd, model));
     CHECK(!flag_in_env(b, jbd, "socket_link_lora") && !flag_in_env(b, jbd, "FEATURE_LORA=1") && !flag_in_env(b, jbd, "DSP_BMS_JKPB=1"));
     if (dsp) CHECK(flag_in_env(b, jbd, "DSP_BMS_JKPB=0") && flag_in_env(b, jbd, "DSP_BMS_UART_SWAP=0") && flag_in_env(b, jbd, "--wrap=uart_write_bytes"));
     // JK env untouched: JK-PB, 2.5.40.
-    CHECK(flag_in_env(b, jk, "POWERCELL_FIRMWARE_VERSION=\\\"2.5.42\\\"") && flag_in_env(b, jk, "${common.socket_link}"));
+    CHECK(flag_in_env(b, jk, "POWERCELL_FIRMWARE_VERSION=\\\"2.5.44\\\"") && flag_in_env(b, jk, "${common.socket_link}"));
     CHECK(!flag_in_env(b, jk, "${common.bms_jbd}") && !flag_in_env(b, jk, "POWERCELL_BMS_JBD") && !flag_in_env(b, jk, "2.5.40-jbd\\\""));
     if (dsp) CHECK(flag_in_env(b, jk, "DSP_BMS_JKPB=1"));
   }
@@ -3877,13 +3878,126 @@ static void test_lora_envs_2542() {
     char base[64], lora[72], ver[48];
     snprintf(base, sizeof base, "esp32dev_%s%s", models[i], j ? "_jbd" : "");
     snprintf(lora, sizeof lora, "%s_lora", base);
-    snprintf(ver, sizeof ver, "POWERCELL_FIRMWARE_VERSION=\\\"2.5.42%s-lora\\\"", j ? "-jbd" : "");
+    snprintf(ver, sizeof ver, "POWERCELL_FIRMWARE_VERSION=\\\"2.5.44%s-lora\\\"", j ? "-jbd" : "");
     CHECK(flag_in_env(b, lora, "${common.socket_link_lora}") && !flag_in_env(b, lora, "${common.socket_link}\n"));
     CHECK(!flag_in_env(b, lora, "POWERCELL_ESPNOW_EVENT_KEYS") && !flag_in_env(b, lora, "FEATURE_ESPNOW_SOCKETS=1"));
     CHECK(flag_in_env(b, lora, ver));
     CHECK(!flag_in_env(b, base, "socket_link_lora"));                      // default env still ESP-NOW
     CHECK(flag_in_env(b, lora, j ? "${common.bms_jbd}" : "DSP_BMS_JKPB=1") || i >= 3);  // BMS choice carried over
   }
+}
+
+static int countOf(const std::string &s, const char *needle) {
+  int n = 0;
+  for (size_t p = 0; (p = s.find(needle, p)) != std::string::npos; p += strlen(needle)) ++n;
+  return n;
+}
+
+// Owner allows the download: the pump forwards {"type": "ota_check_now"} and the
+// device sends its normal ota_check on the next pass. An offer still installs
+// only as ota_available answering an outstanding ota_check. Awaiting stays ota_none.
+static void test_ota_check_now() {
+  using namespace pc::otanow;
+  CHECK(kCheckDelayMs == 0);
+  CHECK(kRetryMs == 1000);
+  CHECK(sizeof(kType) - 1 == 13 && sizeof(kType) - 1 <= 16);
+  CHECK(!strcmp(kType, "ota_check_now"));
+
+  // The frame the command pump writes. Only the type matters; extra keys are not required.
+  CHECK(classify("ota_check_now") == Frame::CheckNow);
+  CHECK(classify("ota_nudge") == Frame::Ignore);
+  CHECK(classify("ota_available") == Frame::Ignore);  // still the offer path
+  CHECK(classify("ota_none") == Frame::Ignore);
+  CHECK(classify("command") == Frame::Ignore);        // 2.5.42 would handle this and reject it
+  CHECK(classify("cmd") == Frame::Ignore);            // factory_reset / payment_lock stay on their path
+  CHECK(classify("set_state") == Frame::Ignore);
+  CHECK(classify("ota_check_now ") == Frame::Ignore);
+  CHECK(classify("OTA_CHECK_NOW") == Frame::Ignore);
+  CHECK(classify("") == Frame::Ignore);
+  CHECK(classify(nullptr) == Frame::Ignore);
+
+  // Unapproved: no outstanding check, or the server said nothing is offered.
+  CHECK(!mayInstall(false, replyKind("ota_available")));
+  CHECK(!mayInstall(false, replyKind("ota_none")));
+  CHECK(!mayInstall(true, replyKind("ota_none")));
+  CHECK(!mayInstall(true, replyKind("ota_check_now")));
+  CHECK(!mayInstall(true, replyKind(nullptr)));
+  CHECK(!mayInstall(false, ReplyKind::Available));
+  // Allowed offer is the server's ota_available reply to a check this device sent.
+  CHECK(mayInstall(true, replyKind("ota_available")));
+  CHECK(replyKind("ota_available") == ReplyKind::Available && replyKind("ota_none") == ReplyKind::None);
+
+  // Connected socket: the check goes out on it now, settle or not.
+  CHECK(overSocket(true, true));
+  CHECK(!overSocket(true, false));
+  CHECK(!overSocket(false, true));
+  CHECK(!overSocket(false, false));
+
+  Gate g;
+  CHECK(!g.armed() && !g.due(0));
+  CHECK(g.arm(1000) && g.armed() && g.dueAt() == 1000 && g.due(1000));
+  CHECK(!g.arm(1001));                                            // already armed: one check, not a stack
+  g.sent();
+  CHECK(!g.armed() && !g.due(1001));
+  // Allowed again after the frame was sent (interrupted download): a fresh frame arms immediately.
+  CHECK(g.arm(1002) && g.dueAt() == 1002 && g.due(1002));
+  {
+    uint32_t was = g.dueAt();
+    g.postpone(was + kRetryMs);
+    CHECK(g.armed() && !g.due(was) && g.due(was + kRetryMs));
+    g.sent();
+    g.postpone(was);  // a sent check is not re-armed
+    CHECK(!g.armed() && !g.due(was));
+  }
+
+  // A frame during a check that was already in flight stays armed until that
+  // reply is done, then one follow-up check is due. It does not install.
+  Gate race;
+  CHECK(race.arm(40000));
+  CHECK(race.due(40000) && race.due(42000));
+  CHECK(!race.arm(41000));
+  CHECK(!mayInstall(true, ReplyKind::None));
+  race.sent();
+  CHECK(!race.due(42000));
+  CHECK(race.arm(42001));  // the next allow is its own check
+
+  // Device glue. 2.5.42's incoming() has no ota_check_now arm; unknown types
+  // fall through with no reply and no ack. The cmd path still requires both signatures.
+  std::string ota = slurp("../../src/ota.cpp"), ws = slurp("../../src/backend_ws.cpp");
+  CHECK(!ota.empty() && !ws.empty());
+  CHECK(ws.find("pc::otanow::classify(type.c_str()) == pc::otanow::Frame::CheckNow) ota::checkSoon();") != std::string::npos);
+  CHECK(ws.find("else if (type == \"ota_available\" || type == \"ota_none\") ota::wsReply(doc);") != std::string::npos);
+  CHECK(ws.find("else if (type == \"cmd\") handleCmd(doc);") != std::string::npos);
+  size_t cmd = ws.find("void handleCmd("), inc = ws.find("void incoming(");
+  CHECK(cmd != std::string::npos && inc != std::string::npos && cmd < inc);
+  std::string handle = ws.substr(cmd, inc - cmd);
+  CHECK(handle.find("ota_check_now") == std::string::npos);
+  CHECK(handle.find("factory_reset") != std::string::npos && handle.find("payment_lock") != std::string::npos);
+  CHECK(countOf(handle, "bad_signature") == 2);
+  CHECK(countOf(handle, "pc::ctEquals(hex, 64, s.c_str(), 64)") == 2);
+  // The handler does not ack and does not treat the frame as a command.
+  size_t arm = ws.find("Frame::CheckNow) ota::checkSoon();");
+  CHECK(arm != std::string::npos);
+  if (arm != std::string::npos) {
+    std::string armLine = ws.substr(arm, 80);
+    CHECK(armLine.find("send(") == std::string::npos);
+  }
+  // Unsolicited ota_available is still dropped. The frame does not set an offer.
+  CHECK(ota.find("if (!g_tx.reply()) { LOGW(\"OTA\", \"WS_REPLY_IGNORED\", \"no ota_check outstanding\"); return; }") != std::string::npos);
+  size_t soon = ota.find("void checkSoon()");
+  size_t soonEnd = soon == std::string::npos ? std::string::npos : ota.find("void wsConnected()", soon);
+  CHECK(soon != std::string::npos && soonEnd != std::string::npos);
+  if (soon != std::string::npos && soonEnd != std::string::npos && soonEnd >= soon) {
+    std::string soonBody = ota.substr(soon, soonEnd - soon);
+    CHECK(soonBody.find("g_checkNow.arm(millis())") != std::string::npos);
+    CHECK(soonBody.find("g_wsOffer") == std::string::npos);
+    CHECK(soonBody.find("install(") == std::string::npos);
+    CHECK(soonBody.find("command_result") == std::string::npos);
+  }
+  CHECK(ota.find("if (pc::otanow::overSocket(checkNow, backend::connected())) plan = pc::OtaTransport::Ws;") != std::string::npos);
+  CHECK(ota.find("g_checkNow.sent();") != std::string::npos);
+  // Periodic check log is unchanged when this was not ota_check_now.
+  CHECK(ota.find("else LOGI(\"OTA\", \"WS_CHECK\", \"sent ota_check fw=%s\", POWERCELL_FIRMWARE_VERSION);") != std::string::npos);
 }
 
 int main() {
@@ -3897,7 +4011,7 @@ int main() {
   test_local_auth(); test_device_ids(); test_ota_url(); test_battery_policy(); test_power_policy(); test_ota_url_dev_http(); test_ota_gate(); test_heap_guard();
   test_sha256(); test_passcode(); test_limiter(); test_pairs_sessions(); test_wifi_ap_policy(); test_wifi_scan_ctl(); test_sd_mount_dram(); test_heap_headroom_2530(); test_factory_reset_scope(); test_ws_rules();
   test_legacy_event_lines(); test_events_engine(); test_lora_proto(); test_socket_rules();
-  test_payment_lock(); test_ac_limit_events(); test_lan_ota(); test_stm_save_interval(); test_ota_errors(); test_ota_boot(); test_ota_task_stage(); test_ota_stale_job();
+  test_payment_lock(); test_ac_limit_events(); test_lan_ota(); test_stm_save_interval(); test_ota_errors(); test_ota_boot(); test_ota_task_stage(); test_ota_stale_job(); test_ota_check_now();
   test_false_alerts_2531(); test_product_names_2532(); test_prime_15_2533(); test_socket_power_2536(); test_dsp_lora_2538(); test_dsp_socket_rules_2539(); test_espnow_2540(); test_aceplug_espnow_110(); test_jbd_envs_2540(); test_lora_envs_2542();
   printf("%d passed, %d failed\n", g_pass, g_fail);
   return g_fail ? 1 : 0;

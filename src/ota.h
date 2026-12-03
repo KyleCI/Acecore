@@ -36,6 +36,10 @@ bool pendingVerify();
 bool confirmed();
 const char *status();
 const char *version();
+// {"type": "ota_check_now"} on the websocket (lib/pc_core/src/ota_check_now.h).
+// Arms one ota_check for the next service() pass. No ack. Does not download
+// or install: the server still answers that check with ota_none or
+// ota_available, and it offers nothing while the target is awaiting.
 void checkSoon();
 bool tlsBusy();
 // OTA check over the WS: hello_ack {ota_ws:bool}, and the replies ota_available / ota_none.
