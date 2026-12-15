@@ -6,6 +6,9 @@
 #include "bms.h"
 #include "net.h"
 #include "pins.h"
+#ifndef POWERCELL_HAS_AMBER_LED
+#define POWERCELL_HAS_AMBER_LED 1  // old boards: amber BMS-alarm LED on IO32
+#endif
 #include "stm32_link.h"
 #if POWERCELL_DSP011
 #include "dsp_status_led.h"
@@ -36,7 +39,11 @@ void begin() {
     ledcWrite(kCh[i], 0);
   }
 #else
+  #if POWERCELL_HAS_AMBER_LED
   const int pins[] = {PIN_LED_RED, PIN_LED_YELLOW, PIN_LED_GREEN, PIN_LED_AMBER};
+#else
+  const int pins[] = {PIN_LED_RED, PIN_LED_YELLOW, PIN_LED_GREEN};  // v0.2: IO12 driven LOW before OUTPUT
+#endif
   for (int p : pins) { digitalWrite(p, LOW); pinMode(p, OUTPUT); }
 #endif
 }
@@ -64,7 +71,10 @@ void service() {
 #if POWERCELL_DSP011
     digitalWrite(PIN_LED_ORANGE, LOW); digitalWrite(PIN_LED_GREEN, LOW);
 #else
-    digitalWrite(PIN_LED_YELLOW, LOW); digitalWrite(PIN_LED_GREEN, LOW); digitalWrite(PIN_LED_AMBER, LOW);
+    digitalWrite(PIN_LED_YELLOW, LOW); digitalWrite(PIN_LED_GREEN, LOW);
+#if POWERCELL_HAS_AMBER_LED
+    digitalWrite(PIN_LED_AMBER, LOW);
+#endif
 #endif
     return;
   }
@@ -86,10 +96,12 @@ void service() {
 #else
   digitalWrite(PIN_LED_YELLOW, yellow && (!net::apActive() || blink) ? HIGH : LOW);
   digitalWrite(PIN_LED_GREEN, green ? HIGH : LOW);
+#if POWERCELL_HAS_AMBER_LED
   pc::jk::Data d;
   bool bmsOk = bms::read(d);
   bool amber = bmsOk ? (d.alarms != 0) : blink;
   digitalWrite(PIN_LED_AMBER, amber ? HIGH : LOW);
+#endif
 #endif
 #endif  // POWERCELL_DSP011
 }

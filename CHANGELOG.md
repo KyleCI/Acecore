@@ -1,5 +1,17 @@
 # Collector firmware changelog
 
+## 2.5.45-v02 / 2.5.45-v02-jbd / 2.5.45-v02-lora / 2.5.45-v02-jbd-lora (Caleb 15 Dec 2026) - collector board v0.2 pin map
+
+Caleb: "Use this new pindefines here ... give me an updated collector code. Let me know all that changed", then confirmed the map is for the new collector board v0.2. Pins from his "New Firmware Draft.zip" `include/pinDefines.h`, applied exactly. On top of 2.5.44 (e21f506), branch `cursor/collector-pinv2`. Build and host tests only. Not flashed, not published.
+
+- New compile-time board profile `POWERCELL_BOARD_V02` -> `include/pins_v02.h`. `include/pins.h` includes it when the flag is set; the old map below it is unchanged. Every existing env builds byte-identical code (section hashes checked against e21f506).
+- New: 12 envs `esp32dev_stm01_{5kw,35kw,15kw}[_jbd][_lora]_v02` = the matching STM env + `${common.board_v02}`, version `2.5.45-v02` + the usual `-jbd` / `-lora` / `-jbd-lora` suffix. Same OTA hardware models (pc-stm01-*). No DSP011 v0.2 envs: the draft has no PZEM / NTC / fan / grid-sense pins and its LoRa CS (32), RST (15) and LIGHTS (25) collide with the DSP board's PZEM TX, AC enable and fan.
+- v0.2 pins: STM32 UART RX 35 / TX 33 (was 33 / 2); STM32 BOOT0 IO2 driven LOW at boot, NRST IO26 reserved (left high-Z); output enable (PWR_KEY role) RELAY IO27 (was IO15), LIGHTS 25 (same); I2C SDA 22 / SCL 21 (was 21 / 22); LoRa CS 32 / RST 15 / DIO0 34 (was 4 / 26 / none), still polled; LEDs red 12 / yellow 13 / green 14 (was 13 / 12 / 27); no amber LED (was 32); CAN RX 4 / TX 5 reserved, never driven; BMS RX 17 / TX 16 and SPI 18/19/23 unchanged.
+- v0.2 features off: SD probe (no SD chip select; IO14 is the green LED) and BAT_SENSE ADC (IO34 is LoRa DIO0). pins_v02.h refuses to build otherwise, or with DSP011, and checks that no pin is used twice.
+- Console INFO prints a `board=v0.2 ...` pin line; the LoRa INIT log adds dio0 and board on v0.2.
+- Host tests: `check_v02_*` compile checks (JK, JBD, ESP-NOW) plus negative builds; `test_board_v02_envs_2545` checks the 12 envs and that old envs are untouched. The platformio.ini readers in test_main.cpp no longer use fixed 16 KB stack buffers.
+- NEVER OTA a v02 image onto an older board (ACE-000001/2): same model string, different pins.
+
 ## 2.5.44 / 2.5.44-jbd / 2.5.44-lora / 2.5.44-jbd-lora (Caleb 3 Dec 2026) - OTA check as soon as the owner allows the download
 
 Caleb: "AFTER ACCEPTING UPDATE ON APP, LET UPDATE BE DONE IMMEDIATELY", then "Give it a new number" / "Do 2.5.44". On top of the 2.5.42-lora line, branch `cursor/ota-check-now-6322`. Source only. Not flashed, not published.

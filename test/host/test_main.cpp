@@ -3460,6 +3460,35 @@ static int count_of(const std::string &h, const std::string &n) {
   int c = 0; for (size_t p = h.find(n); p != std::string::npos; p = h.find(n, p + 1)) ++c; return c;
 }
 
+
+static void test_board_v02_envs_2545() {  // 2.5.45-v02: collector board v0.2 pin map, STM envs only
+  std::string ini = slurp("../../platformio.ini");
+  std::vector<char> bufv(ini.begin(), ini.end()); bufv.push_back(0);
+  char *buf = bufv.data();
+  const char *ratings[] = {"5kw", "35kw", "15kw"};
+  const char *kinds[][2] = {{"", ""}, {"_jbd", "-jbd"}, {"_lora", "-lora"}, {"_jbd_lora", "-jbd-lora"}};
+  for (const char *r : ratings) {
+    for (auto &k : kinds) {
+      char env[64], old_env[64], ver[96], model[64];
+      snprintf(env, sizeof env, "esp32dev_stm01_%s%s_v02", r, k[0]);
+      snprintf(old_env, sizeof old_env, "esp32dev_stm01_%s%s", r, k[0]);
+      snprintf(ver, sizeof ver, "POWERCELL_FIRMWARE_VERSION=\\\"2.5.45-v02%s\\\"", k[1]);
+      snprintf(model, sizeof model, "POWERCELL_HARDWARE_MODEL=\\\"pc-stm01-%s\\\"", r);
+      const bool lora = strstr(k[0], "lora") != nullptr, jbd = strstr(k[0], "jbd") != nullptr;
+      CHECK(flag_in_env(buf, env, "${common.board_v02}"));
+      CHECK(flag_in_env(buf, env, ver));
+      CHECK(flag_in_env(buf, env, model));
+      CHECK(flag_in_env(buf, env, lora ? "${common.socket_link_lora}" : "${common.socket_link}\n"));
+      CHECK(flag_in_env(buf, env, "${common.bms_jbd}") == jbd);
+      CHECK(flag_in_env(buf, old_env, model));
+      CHECK(!flag_in_env(buf, old_env, "board_v02"));
+      CHECK(!flag_in_env(buf, old_env, "2.5.45"));
+    }
+  }
+  CHECK(!strstr(buf, "dsp011_5kw_v02") && !strstr(buf, "dsp011_35kw_v02") && !strstr(buf, "dsp011_15kw_v02"));
+  CHECK(count_of(ini, "${common.board_v02}") == 12);
+}
+
 static void test_prime_15_2533() {  // 2.5.33: Powercell Prime 1.5 kVA, PROVISIONAL ratings scaled from 3.5 kVA
   using namespace pc::live;
   CHECK(!strcmp(productNameForHardwareModel("pc-dsp011-15kw"), "Prime"));
@@ -3502,12 +3531,13 @@ static void test_prime_15_2533() {  // 2.5.33: Powercell Prime 1.5 kVA, PROVISIO
   CHECK(ini.find("POWERCELL_FACTORY_VARIANT=\\\"pc-dsp011-15kw\\\"") != std::string::npos);
   CHECK(ini.find("POWERCELL_FACTORY_RATED_ACTIVE_W=1500") != std::string::npos);
   // 6 JK-PB + 6 JBD (2.5.40-jbd) ESP-NOW envs, plus 12 *_lora envs (t637u, LoRa-socket collector images).
-  CHECK(count_of(ini, "[env:esp32dev_") == 24 && count_of(ini, "_jbd]") == 6 && count_of(ini, "_lora]") == 12 && count_of(ini, "_jbd_lora]") == 6);
+  // 2.5.45-v02: plus 12 *_v02 envs (collector board v0.2, STM only).
+  CHECK(count_of(ini, "[env:esp32dev_") == 36 && count_of(ini, "_v02]") == 12 && count_of(ini, "_jbd]") == 6 && count_of(ini, "_lora]") == 12 && count_of(ini, "_jbd_lora]") == 6);
   CHECK(count_of(ini, "POWERCELL_FIRMWARE_VERSION=\\\"2.5.44\\\"") == 6);  // 2.5.44 ota_check_now; 2.5.42 fan ON 58 C / OFF 45 C, 2.5.41 fan ON 60 C, 2.5.40 ESP-NOW sockets, 2.5.39 DSP socket rules, 2.5.38 LoRa on DSP (2.5.37 floor 0.2 A); 2.5.34 reserved
   CHECK(ini.find("POWERCELL_FIRMWARE_VERSION=\\\"2.5.32\\\"") == std::string::npos);
   // The STM 15kw image carries no factory rating, like the other STM images.
-  char buf[16384]; CHECK(ini.size() < sizeof buf);
-  memcpy(buf, ini.c_str(), ini.size() + 1);
+  std::vector<char> bufv(ini.begin(), ini.end()); bufv.push_back(0);  // 2.5.45-v02: ini > 16 KB
+  char *buf = bufv.data();
   CHECK(!flag_in_env(buf, "esp32dev_stm01_15kw", "POWERCELL_FACTORY_RATED_ACTIVE_W"));
   CHECK(flag_in_env(buf, "esp32dev_dsp011_15kw", "POWERCELL_FACTORY_RATED_ACTIVE_W=1500"));
   CHECK(!flag_in_env(buf, "esp32dev_dsp011_15kw", "PC3K"));
@@ -3598,8 +3628,8 @@ static void test_socket_power_2536() {
 // 2.5.38 (Caleb 18 Nov 2026 18:08 WAT): every board has LoRa, DSP included.
 static void test_dsp_lora_2538() {
   std::string ini = slurp("../../platformio.ini");
-  char buf[16384]; CHECK(ini.size() < sizeof buf);
-  memcpy(buf, ini.c_str(), ini.size() + 1);
+  std::vector<char> bufv(ini.begin(), ini.end()); bufv.push_back(0);  // 2.5.45-v02: ini > 16 KB
+  char *buf = bufv.data();
   // 2.5.40: the radio choice moved to ${common.socket_link} (ESP-NOW on, LoRa off); see test_espnow_2540.
   for (const char *env : {"esp32dev_dsp011_5kw", "esp32dev_dsp011_35kw", "esp32dev_dsp011_15kw"}) {
     CHECK(flag_in_env(buf, env, "${common.socket_link}"));
@@ -3731,8 +3761,8 @@ static void test_espnow_2540() {
   pe[5].registered = false; pe[5].lastContact = 0; CHECK(E::pickPeerEviction(pe, 7, 1000) == 5);
   // Build wiring: all six images ESP-NOW on, LoRa off; LoRa code kept; JK-PB on, JBD off; version.
   std::string ini = slurp("../../platformio.ini");
-  char buf[16384]; CHECK(ini.size() < sizeof buf);
-  memcpy(buf, ini.c_str(), ini.size() + 1);
+  std::vector<char> bufv(ini.begin(), ini.end()); bufv.push_back(0);  // 2.5.45-v02: ini > 16 KB
+  char *buf = bufv.data();
   CHECK(ini.find("socket_link =\n    -D FEATURE_LORA=0\n    -D FEATURE_ESPNOW_SOCKETS=1\n") != std::string::npos);
   CHECK(ini.find("-D POWERCELL_ESPNOW_EVENT_KEYS=1") != std::string::npos && ini.find("EVENT/DEMO ONLY") != std::string::npos);
   CHECK(ini.find("socket_link_lora =\n    -D FEATURE_LORA=1\n    -D FEATURE_ESPNOW_SOCKETS=0\n") != std::string::npos);
@@ -4012,7 +4042,7 @@ int main() {
   test_sha256(); test_passcode(); test_limiter(); test_pairs_sessions(); test_wifi_ap_policy(); test_wifi_scan_ctl(); test_sd_mount_dram(); test_heap_headroom_2530(); test_factory_reset_scope(); test_ws_rules();
   test_legacy_event_lines(); test_events_engine(); test_lora_proto(); test_socket_rules();
   test_payment_lock(); test_ac_limit_events(); test_lan_ota(); test_stm_save_interval(); test_ota_errors(); test_ota_boot(); test_ota_task_stage(); test_ota_stale_job(); test_ota_check_now();
-  test_false_alerts_2531(); test_product_names_2532(); test_prime_15_2533(); test_socket_power_2536(); test_dsp_lora_2538(); test_dsp_socket_rules_2539(); test_espnow_2540(); test_aceplug_espnow_110(); test_jbd_envs_2540(); test_lora_envs_2542();
+  test_false_alerts_2531(); test_product_names_2532(); test_prime_15_2533(); test_socket_power_2536(); test_dsp_lora_2538(); test_dsp_socket_rules_2539(); test_espnow_2540(); test_aceplug_espnow_110(); test_jbd_envs_2540(); test_lora_envs_2542(); test_board_v02_envs_2545();
   printf("%d passed, %d failed\n", g_pass, g_fail);
   return g_fail ? 1 : 0;
 }

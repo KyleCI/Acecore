@@ -12,7 +12,11 @@
 #include "esp_rom_gpio.h"
 #endif
 
+#if POWERCELL_BOARD_V02
+static_assert(PIN_PWR_KEY == 27, "v0.2: output enable is RELAY GPIO27 (GPIO15 is the LoRa RESET)");
+#else
 static_assert(PIN_PWR_KEY == powercell::kDspEnableV011, "GPIO15 is the shared AC-enable pin");
+#endif
 #if POWERCELL_DSP011
 static_assert(PIN_FRONT_LIGHT == powercell::kDspFrontLightV011, "DSP front light is GPIO27");
 #endif
@@ -78,6 +82,12 @@ void earlyInit() {
 #else
   digitalWrite(PIN_PWR_KEY, LOW);
   pinMode(PIN_PWR_KEY, OUTPUT);
+#if POWERCELL_BOARD_V02
+  // v0.2 STM32 OTA lines: BOOT0 (IO2) LOW so the STM32 always boots its flash; NRST (IO26) left high-Z.
+  digitalWrite(PIN_STM32_BOOT0, LOW);
+  pinMode(PIN_STM32_BOOT0, OUTPUT);
+  digitalWrite(PIN_STM32_BOOT0, LOW);
+#endif
 #endif
 }
 

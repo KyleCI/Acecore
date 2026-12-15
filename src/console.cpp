@@ -59,6 +59,11 @@ void info() {
     Serial.printf("model=%s rated_kva=%.1f usable_kw=%.2f\n", m ? m->code : "unset", m ? m->ratedKva : 0.0f, m ? m->usableKw : 0.0f); }
   // OTA identity. Separate from model= above, which is the NVS PC3K/PC3_5K/PC5K/PC10K/PC1_5K setting.
   Serial.printf("hardware_model=%s\n", POWERCELL_HARDWARE_MODEL);
+#if POWERCELL_BOARD_V02
+  Serial.printf("board=v0.2 stm32 rx=%d tx=%d boot0=%d nrst=%d relay=%d lights=%d i2c sda=%d scl=%d lora cs=%d rst=%d dio0=%d can rx=%d tx=%d (reserved)\n",
+                PIN_STM32_RX, PIN_STM32_TX, PIN_STM32_BOOT0, PIN_STM32_NRST, PIN_RELAY, PIN_PWR_LIGHT, PIN_I2C_SDA, PIN_I2C_SCL,
+                PIN_LORA_CS, PIN_LORA_RST, PIN_LORA_DIO0, PIN_CAN_RX, PIN_CAN_TX);
+#endif
   Serial.printf("bms=%s baud=%lu rx=%d tx=%d\n", POWERCELL_BMS_JKPB ? "JK-PB" : "JBD",
                 (unsigned long)PIN_BMS_BAUD, PIN_BMS_RX, PIN_BMS_TX);  // 2.5.35: every image
 #if POWERCELL_DSP011

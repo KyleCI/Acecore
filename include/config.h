@@ -58,6 +58,20 @@
 #endif
 #define POWERCELL_OTA_ALLOW_HTTP POWERCELL_DEV_INSECURE
 
+// ---- Collector board v0.2 (Caleb 15 Dec 2026, include/pins_v02.h) -----------
+// IO34 is LoRa DIO0 (no BAT_SENSE ADC) and there is no SD chip select on v0.2.
+#ifndef POWERCELL_BOARD_V02
+#define POWERCELL_BOARD_V02 0
+#endif
+#if POWERCELL_BOARD_V02
+#ifndef FEATURE_SD_PROBE
+#define FEATURE_SD_PROBE 0
+#endif
+#ifndef FEATURE_BAT_SENSE_ADC
+#define FEATURE_BAT_SENSE_ADC 0
+#endif
+#endif
+
 // ---- Feature flags ---------------------------------------------------------
 // Fitted on every board (hardware VP, Dubem reference): JK-BMS on UART2,
 // ADS1115 PV sensing on I2C, SX1278 LoRa. These are required parts; if one

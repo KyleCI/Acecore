@@ -5,6 +5,11 @@
 // Strapping pins: IO0, IO2, IO5, IO12, IO15. Input only: IO34..IO39.
 #include "config.h"
 
+#if POWERCELL_BOARD_V02
+// Collector board v0.2 (Caleb 15 Dec 2026): its own map. Everything below the #else is the old map, unchanged.
+#include "pins_v02.h"
+#else  // old boards
+
 // UART0 IO1/IO3: PROG_HEADER (USB debug + factory console, 115200). IO0: auto-program (Q9).
 
 // UART1 <-> STM32 USART1 (remapped PB6/PB7). No RTS/CTS.
@@ -165,3 +170,4 @@ static_assert(PIN_LORA_RST != PIN_BMS_RX && PIN_LORA_RST != PIN_BMS_TX && PIN_LO
               PIN_LORA_RST != PIN_SPI_MOSI && PIN_LORA_RST != PIN_DSP_SD_CS, "DSP LoRa RESET IO26 is not shared");
 #endif
 #endif
+#endif  // POWERCELL_BOARD_V02

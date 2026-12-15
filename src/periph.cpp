@@ -15,8 +15,12 @@ namespace periph {
 namespace {
 bool sd = false, lora = false;
 SemaphoreHandle_t g_spi = nullptr;
+#if POWERCELL_BOARD_V02
+static_assert(PIN_LORA_CS == 32 && PIN_LORA_DIO0 == 34, "v0.2 LoRa CS 32, DIO0 34 (still polled)");
+#else
 static_assert(PIN_LORA_DIO0 == -1, "LoRa stays in polling mode (DIO0 not wired to the ESP32)");
 static_assert(PIN_LORA_CS == 4 && PIN_SD_CS == 14, "CS pins per hardware VP");
+#endif
 uint32_t sdMb = 0;
 }  // namespace
 
@@ -34,6 +38,10 @@ void begin() {
   // 2.5.40: the SX1278 stays fitted when FEATURE_LORA=0 (ESP-NOW sockets), so its CS is still held
   // HIGH: an undriven CS would let the radio answer SD traffic on the shared bus.
   for (int cs : {PIN_DSP_SD_CS, PIN_LORA_CS}) { digitalWrite(cs, HIGH); pinMode(cs, OUTPUT); digitalWrite(cs, HIGH); }
+#elif POWERCELL_BOARD_V02
+  // v0.2: only the LoRa CS (IO32) is on the SPI bus. Held HIGH even on ESP-NOW images (radio fitted).
+  // IO4/IO5 are CAN (reserved, never driven); no SD, no MPPT CS.
+  digitalWrite(PIN_LORA_CS, HIGH); pinMode(PIN_LORA_CS, OUTPUT); digitalWrite(PIN_LORA_CS, HIGH);
 #else
   for (int cs : {PIN_LORA_CS, PIN_SD_CS, PIN_SPI_CS_MPPT}) { digitalWrite(cs, HIGH); pinMode(cs, OUTPUT); digitalWrite(cs, HIGH); }
 #endif

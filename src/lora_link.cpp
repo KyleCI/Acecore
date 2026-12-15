@@ -23,7 +23,11 @@ bool loraLinkBegin() {
   LoRa.setSyncWord(LORA_SYNC_WORD);
   LoRa.enableCrc();  // the sockets transmit with CRC on (Dubem profile)
   LoRa.setTxPower(20);
+#if POWERCELL_BOARD_V02
+  LOGI("LORA", "INIT", "433 MHz SF%d cs=%d rst=%d dio0=%d (polling) board=v0.2", LORA_SF, PIN_LORA_CS, PIN_LORA_RST, PIN_LORA_DIO0);
+#else
   LOGI("LORA", "INIT", "433 MHz SF%d cs=%d rst=%d (polling)", LORA_SF, PIN_LORA_CS, PIN_LORA_RST);
+#endif
   return true;
 }
 #else
