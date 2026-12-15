@@ -30,12 +30,14 @@
 #define PIN_STM32_NRST 26
 #define PIN_STM32_BOOT0 2 // strapping pin: only driven after the ESP32 has booted
 
-// UART2 BMS (draft: JK_UART Serial2 115200; draft main.cpp: JK_UART.begin(JK_BAUD, SERIAL_8N1, 17, 16)).
+// BMS. JK images (2.5.46-v02, Caleb "BMS is over can"): JK native CAN on TWAI, PIN_CAN_TX / PIN_CAN_RX
+// below, 250 kbit/s; UART2 17/16 is free (-1). JBD images: JBD UART poller on UART2 RX 17 / TX 16, 9600.
+#if POWERCELL_BMS_JK_CAN
+#define PIN_BMS_RX -1
+#define PIN_BMS_TX -1
+#else
 #define PIN_BMS_RX 17
 #define PIN_BMS_TX 16
-#if POWERCELL_BMS_JKPB
-#define PIN_BMS_BAUD JK_BMS_BAUD
-#else
 #define PIN_BMS_BAUD JBD_BMS_BAUD
 #endif
 
@@ -50,8 +52,8 @@
 #define PIN_I2C_SDA 22
 #define PIN_I2C_SCL 21
 
-// CAN (draft: CAN_RX GPIO4, CAN_TX GPIO5). Reserved only: this firmware has no CAN/TWAI driver,
-// and never drives IO4/IO5. IO5 is a strapping pin.
+// CAN (draft: CAN_RX GPIO4, CAN_TX GPIO5) to the SN65HVD230/VP230 transceiver. JK images run the TWAI
+// driver on these pins (JK BMS over CAN). JBD images leave them alone. IO5 is a strapping pin.
 #define PIN_CAN_RX 4
 #define PIN_CAN_TX 5
 
@@ -74,7 +76,12 @@
 // ---- Compile-time conflict checks -------------------------------------------
 static_assert(PIN_STM32_RX == 35 && PIN_STM32_TX == 33, "v0.2 STM32 UART: RX 35, TX 33 (draft)");
 static_assert(PIN_STM32_NRST == 26 && PIN_STM32_BOOT0 == 2, "v0.2 STM32 OTA: NRST 26, BOOT0 2 (draft)");
-static_assert(PIN_BMS_RX == 17 && PIN_BMS_TX == 16, "v0.2 BMS UART: RX 17, TX 16 (draft main.cpp)");
+#if POWERCELL_BMS_JK_CAN
+static_assert(PIN_BMS_RX == -1 && PIN_BMS_TX == -1, "v0.2 JK: BMS over CAN, UART2 17/16 free");
+#else
+static_assert(PIN_BMS_RX == 17 && PIN_BMS_TX == 16, "v0.2 JBD: BMS UART RX 17, TX 16");
+#endif
+static_assert(PIN_CAN_TX == 5 && PIN_CAN_RX == 4, "v0.2 CAN TX 5, RX 4 (draft)");
 static_assert(PIN_I2C_SDA == 22 && PIN_I2C_SCL == 21, "v0.2 I2C: SDA 22, SCL 21 (draft)");
 static_assert(PIN_LORA_CS == 32 && PIN_LORA_RST == 15 && PIN_LORA_DIO0 == 34, "v0.2 LoRa: CS 32, RST 15, DIO0 34 (draft)");
 static_assert(PIN_RELAY == 27 && PIN_PWR_LIGHT == 25, "v0.2 RELAY 27, LIGHTS 25 (draft)");
@@ -90,7 +97,8 @@ constexpr int kAll[] = {PIN_STM32_RX, PIN_STM32_TX, PIN_STM32_NRST, PIN_STM32_BO
 constexpr unsigned kN = sizeof(kAll) / sizeof(kAll[0]);
 // C++11 constexpr (the ESP32 toolchain builds gnu++11): single-return recursion.
 constexpr bool uniqueFrom(unsigned i, unsigned j) {
-  return i >= kN ? true : j >= kN ? uniqueFrom(i + 1, i + 2) : (kAll[i] != kAll[j] && uniqueFrom(i, j + 1));
+  return i >= kN ? true : j >= kN ? uniqueFrom(i + 1, i + 2)
+                                  : ((kAll[i] < 0 || kAll[i] != kAll[j]) && uniqueFrom(i, j + 1));  // -1 = unused
 }
 constexpr bool allUnique() { return uniqueFrom(0, 1); }
 static_assert(allUnique(), "v0.2: every collector pin is used once");

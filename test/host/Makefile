@@ -12,7 +12,7 @@ V02_FLAGS := -DPOWERCELL_BOARD_V02=1
 CFGFLAGS := -std=c++17 -Wall -Wextra -Werror -I../../include
 all: run
 host_tests: test_main.cpp $(wildcard $(SRC)/*.cpp) $(wildcard $(SRC)/*.h) $(CODEC)
-	$(CXX) $(CXXFLAGS) $(INC) test_main.cpp $(wildcard $(SRC)/*.cpp) $(CODEC) -o $@
+	$(CXX) $(CXXFLAGS) -DPC_LIVE_STM03 $(INC) test_main.cpp $(wildcard $(SRC)/*.cpp) $(CODEC) -o $@
 # JBD-image host tests (2.5.35): same sources built with POWERCELL_BMS_JBD=1, so the
 # JBD-only alarm names (bits 24..26) and the events they raise are tested as shipped.
 jbd_host_tests: test_jbd_image.cpp $(wildcard $(SRC)/*.cpp) $(wildcard $(SRC)/*.h) ../../src/jbd_bms.cpp
@@ -31,6 +31,7 @@ check_dsp_bms:
 	$(CXX) $(CFGFLAGS) $(V02_FLAGS) -DPOWERCELL_BMS_JBD=1 -DEXPECT_STM_V02 test_dsp_bms_config.cpp -o check_v02_jbd
 	$(CXX) $(CFGFLAGS) $(V02_FLAGS) -DFEATURE_LORA=0 -DFEATURE_ESPNOW_SOCKETS=1 -DEXPECT_STM_V02 test_dsp_bms_config.cpp -o check_v02_espnow
 	! $(CXX) $(CFGFLAGS) $(DSP_FLAGS) -DPOWERCELL_BOARD_V02=1 -DDSP_BMS_JKPB=1 -DEXPECT_DSP_JKPB test_dsp_bms_config.cpp -o /dev/null 2>/dev/null
+	! $(CXX) $(CFGFLAGS) -DPOWERCELL_BMS_JK_CAN=1 -DEXPECT_STM_JKPB test_dsp_bms_config.cpp -o /dev/null 2>/dev/null
 	! $(CXX) $(CFGFLAGS) -DPOWERCELL_BOARD_V02=1 -DFEATURE_SD_PROBE=1 -DEXPECT_STM_V02 test_dsp_bms_config.cpp -o /dev/null 2>/dev/null
 	! $(CXX) $(CFGFLAGS) -DPOWERCELL_BOARD_V02=1 -DFEATURE_BAT_SENSE_ADC=1 -DEXPECT_STM_V02 test_dsp_bms_config.cpp -o /dev/null 2>/dev/null
 	! $(CXX) $(CFGFLAGS) $(DSP_FLAGS) -DDSP_BMS_JKPB=1 -DPOWERCELL_BMS_JBD=1 -DEXPECT_DSP_JBD test_dsp_bms_config.cpp -o /dev/null 2>/dev/null

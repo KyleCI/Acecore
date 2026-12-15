@@ -60,12 +60,18 @@ void info() {
   // OTA identity. Separate from model= above, which is the NVS PC3K/PC3_5K/PC5K/PC10K/PC1_5K setting.
   Serial.printf("hardware_model=%s\n", POWERCELL_HARDWARE_MODEL);
 #if POWERCELL_BOARD_V02
-  Serial.printf("board=v0.2 stm32 rx=%d tx=%d boot0=%d nrst=%d relay=%d lights=%d i2c sda=%d scl=%d lora cs=%d rst=%d dio0=%d can rx=%d tx=%d (reserved)\n",
+  Serial.printf("board=v0.2 stm32 rx=%d tx=%d boot0=%d nrst=%d relay=%d lights=%d i2c sda=%d scl=%d lora cs=%d rst=%d dio0=%d can rx=%d tx=%d\n",
                 PIN_STM32_RX, PIN_STM32_TX, PIN_STM32_BOOT0, PIN_STM32_NRST, PIN_RELAY, PIN_PWR_LIGHT, PIN_I2C_SDA, PIN_I2C_SCL,
                 PIN_LORA_CS, PIN_LORA_RST, PIN_LORA_DIO0, PIN_CAN_RX, PIN_CAN_TX);
 #endif
+#if POWERCELL_BMS_JK_CAN
+  { bool seen = false; const uint32_t ca = bms::canAlarmRaw(&seen);
+    Serial.printf("bms=JK-CAN bitrate=250000 can_tx=%d can_rx=%d can_alarm_raw=%s0x%08lX\n", PIN_CAN_TX, PIN_CAN_RX, seen ? "" : "(none yet) ",
+                  (unsigned long)ca); }
+#else
   Serial.printf("bms=%s baud=%lu rx=%d tx=%d\n", POWERCELL_BMS_JKPB ? "JK-PB" : "JBD",
                 (unsigned long)PIN_BMS_BAUD, PIN_BMS_RX, PIN_BMS_TX);  // 2.5.35: every image
+#endif
 #if POWERCELL_DSP011
   {
     DspThermalReading t;
@@ -199,6 +205,9 @@ void selftest() {
     if (b.hasMosTemp) jb["mos_c"] = b.mosTempC; else jb["mos_c"] = nullptr;
     jb["alarm_bits"] = b.alarms;
   }
+#if POWERCELL_BMS_JK_CAN
+  { bool seen = false; const uint32_t ca = bms::canAlarmRaw(&seen); jb["link"] = "can"; if (seen) jb["can_alarm_raw"] = ca; else jb["can_alarm_raw"] = nullptr; }
+#endif
   // STM32
   JsonObject js = d["stm32"].to<JsonObject>();
   pc::Stm32Status s; uint32_t sage = 0;
@@ -290,7 +299,11 @@ void handle(String cmd) {
   if (!cmd.length()) return;
   if (cmd == "INFO") info();
   else if (cmd == "BMS RAW") {  // TEMPORARY: next 64 raw bytes from Serial2, 2 s timeout
+#if POWERCELL_BMS_JK_CAN
+    Serial.printf("BMS RAW can tx=%d rx=%d 250000 bit/s (frames: id x|s dlc data)\n", PIN_CAN_TX, PIN_CAN_RX);
+#else
     Serial.printf("BMS RAW rx=%d tx=%d baud=%lu\n", PIN_BMS_RX, PIN_BMS_TX, (unsigned long)PIN_BMS_BAUD);
+#endif
     size_t g = bms::rawDump(Serial, 64, 2000);
     Serial.printf("BMS RAW %u/64 bytes%s\n", (unsigned)g, g < 64 ? " (timeout)" : "");
   }

@@ -19,4 +19,7 @@ bool sample(pc::jk::Data &out, uint32_t *ageMs, uint32_t maxAgeMs);  // same fra
 size_t rawDump(Print &out, size_t n, uint32_t timeoutMs);  // TEMPORARY: BMS RAW console
 bool online();
 Stats stats();
+// 2.5.46-v02 JK-over-CAN images only (POWERCELL_BMS_JK_CAN): raw 0x7F4 alarm bits, not mapped to
+// the JK UART alarm bits; seen = an 0x7F4 frame has arrived. Not defined in other images.
+uint32_t canAlarmRaw(bool *seen = nullptr);
 }  // namespace bms

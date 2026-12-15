@@ -1,5 +1,16 @@
 # Collector firmware changelog
 
+## 2.5.46-v02 / 2.5.46-v02-jbd / 2.5.46-v02-lora / 2.5.46-v02-jbd-lora (Caleb 15 Dec 2026 18:01 WAT) - v0.2: own OTA model pc-stm03, JK BMS over CAN
+
+Caleb: "Let the new model be 03 instead of 02. No more DSP for this, BMS is over can." On top of 2.5.45-v02 (0426269), branch `cursor/collector-pinv2`. Build and host tests only. Not flashed, not published.
+
+- OTA model: the 12 `*_v02` envs now report `pc-stm03-5kw` / `pc-stm03-35kw` / `pc-stm03-15kw` (POWERCELL_FW identity, hello/telemetry model, OTA model gate). An older pc-stm01 unit refuses a v0.2 image and vice versa. `live.cpp` maps pc-stm03-* to the same product names (Ultra / Prime Plus / Prime), compiled only into v0.2 images. Env names keep the `_v02` suffix.
+- Factory tools: `factory.py` OTA_MODELS, `factory_flash.py` NVS_MODEL (pc-stm03-5kw PC5K, -35kw PC3_5K, -15kw PC1_5K) and `ota_upload.py` MODELS list pc-stm03-*. Tests added.
+- JK BMS over CAN on v0.2 JK images (POWERCELL_BMS_JK_CAN = BOARD_V02 && JK): ESP32 TWAI, TX IO5 / RX IO4, 250 kbit/s, normal mode (ACKs, never transmits a message), accept-all filter, bus-off recovery. Decoder `lib/pc_core/src/jk_can.*` follows Caleb's draft bms.cpp and fills the same `pc::jk::Data` as the UART JK-PB parser: 0x2F4 (pack V, current, SOC; publishes), 0x5F4 (average temperature), 0x7F4 (alarm bits, kept raw), 0x18F128F4 (remaining / full Ah), 0x18F428F4 (SOH), 0x18F528F4 (charge / discharge MOS). Not decoded (draft neither): cell voltages / 0x4F4, MOS temperature, cycles. UART2 17/16 is not used on JK v0.2 images.
+- JBD v0.2 images stay on the JBD UART poller (RX 17 / TX 16, 9600): no JBD CAN protocol in the draft.
+- No DSP011 v0.2 envs (Caleb: no DSP for v0.2).
+- Version 2.5.46-v02 (+ -jbd / -lora / -jbd-lora). The 24 older envs are unchanged (2.5.44, same code as e21f506).
+
 ## 2.5.45-v02 / 2.5.45-v02-jbd / 2.5.45-v02-lora / 2.5.45-v02-jbd-lora (Caleb 15 Dec 2026) - collector board v0.2 pin map
 
 Caleb: "Use this new pindefines here ... give me an updated collector code. Let me know all that changed", then confirmed the map is for the new collector board v0.2. Pins from his "New Firmware Draft.zip" `include/pinDefines.h`, applied exactly. On top of 2.5.44 (e21f506), branch `cursor/collector-pinv2`. Build and host tests only. Not flashed, not published.

@@ -31,6 +31,13 @@ const Model *models(size_t &count) { count = sizeof kModels / sizeof kModels[0];
 
 const char *productNameForHardwareModel(const char *hardwareModel) {
   if (!hardwareModel) return nullptr;
+#if (defined(POWERCELL_BOARD_V02) && POWERCELL_BOARD_V02) || defined(PC_LIVE_STM03)
+  // 2.5.46-v02 (Caleb 15 Dec 2026): collector board v0.2 OTA models pc-stm03-*. Compiled only into
+  // v0.2 images (and host tests), so the older images stay byte-identical.
+  if (!strcmp(hardwareModel, "pc-stm03-35kw")) return "Prime Plus";
+  if (!strcmp(hardwareModel, "pc-stm03-5kw")) return "Ultra";
+  if (!strcmp(hardwareModel, "pc-stm03-15kw")) return "Prime";
+#endif
   if (!strcmp(hardwareModel, "pc-dsp011-35kw") || !strcmp(hardwareModel, "pc-stm01-35kw"))
     return "Prime Plus";
   if (!strcmp(hardwareModel, "pc-dsp011-5kw") || !strcmp(hardwareModel, "pc-stm01-5kw"))

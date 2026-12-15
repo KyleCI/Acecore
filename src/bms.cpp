@@ -7,6 +7,11 @@
 #endif
 #include "log.h"
 #include "pins.h"
+#if POWERCELL_BMS_JK_CAN
+#include <string.h>
+#include "driver/twai.h"
+#include "jk_can.h"
+#endif
 
 namespace bms {
 namespace {
@@ -108,6 +113,57 @@ void task(void*) {
     vTaskDelay(pdMS_TO_TICKS(JBD_POLL_MS));
   }
 }
+#elif POWERCELL_BMS_JK_CAN
+// 2.5.46-v02: JK BMS native CAN (Caleb's draft bms.cpp). The BMS broadcasts; we only listen (the
+// TWAI controller ACKs frames, it never transmits a message). A 0x2F4 frame publishes the reading.
+// Stats: frames = every CAN frame, ok = published readings, setupFrames = frames not decoded,
+// badFrames = implausible 0x2F4 (SOC > 100 or 0 V), timeouts = bus-off recoveries.
+uint32_t canAlarm = 0;
+bool canAlarmSeen = false;
+bool canUp = false;
+
+void task(void *) {
+  pc::jkcan::Accumulator acc;
+  uint32_t lastCheck = 0;
+  for (;;) {
+    if (paused) { idle = true; vTaskDelay(pdMS_TO_TICKS(5)); continue; }
+    idle = false;
+    twai_message_t m;
+    while (!paused && twai_receive(&m, pdMS_TO_TICKS(200)) == ESP_OK) {
+      pc::jkcan::Frame f;
+      f.id = m.identifier;
+      f.extended = m.extd;
+      f.rtr = m.rtr;
+      f.dlc = m.data_length_code;
+      memcpy(f.data, m.data, sizeof f.data);
+      const pc::jkcan::Feed r = acc.feed(f);
+      xSemaphoreTake(mx, portMAX_DELAY);
+      ++st.frames;
+      lastFrameAt = millis();
+      if (r == pc::jkcan::Feed::Published) { latest = acc.reading(); have = true; at = lastFrameAt; ++st.ok; }
+      else if (r == pc::jkcan::Feed::Rejected) ++st.badFrames;
+      else if (r == pc::jkcan::Feed::Ignored) ++st.setupFrames;
+      canAlarm = acc.canAlarms();
+      canAlarmSeen = acc.sawAlarm();
+      const uint32_t bad = st.badFrames;
+      xSemaphoreGive(mx);
+      if (r == pc::jkcan::Feed::Rejected && bad % 20 == 1) LOGW("BMS", "CAN", "0x2F4 refused (bad=%lu)", (unsigned long)bad);
+    }
+    if (millis() - lastCheck > 1000) {
+      lastCheck = millis();
+      twai_status_info_t s;
+      if (twai_get_status_info(&s) == ESP_OK) {
+        if (s.state == TWAI_STATE_BUS_OFF) {
+          xSemaphoreTake(mx, portMAX_DELAY); const uint32_t n = ++st.timeouts; xSemaphoreGive(mx);
+          if (n % 10 == 1) LOGW("BMS", "CAN", "bus-off, recovering (count=%lu)", (unsigned long)n);
+          twai_initiate_recovery();
+        } else if (s.state == TWAI_STATE_STOPPED) {
+          twai_start();
+        }
+      }
+    }
+  }
+}
 #else
 void task(void *) {
   for (;;) {
@@ -138,6 +194,18 @@ void task(void *) {
 
 void begin() {
   mx = xSemaphoreCreateMutex();
+#if POWERCELL_BMS_JK_CAN
+  twai_general_config_t g = TWAI_GENERAL_CONFIG_DEFAULT(static_cast<gpio_num_t>(PIN_CAN_TX), static_cast<gpio_num_t>(PIN_CAN_RX),
+                                                        TWAI_MODE_NORMAL);
+  g.rx_queue_len = 32;
+  twai_timing_config_t t = TWAI_TIMING_CONFIG_250KBITS();  // JK native CAN
+  twai_filter_config_t f = TWAI_FILTER_CONFIG_ACCEPT_ALL();
+  if (twai_driver_install(&g, &t, &f) != ESP_OK) { LOGE("BMS", "CAN", "TWAI install failed, BMS fields null"); return; }
+  if (twai_start() != ESP_OK) { LOGE("BMS", "CAN", "TWAI start failed, BMS fields null"); return; }
+  canUp = true;
+  xTaskCreatePinnedToCore(task, "bms", 4096, nullptr, 1, nullptr, 1);
+  LOGI("BMS", "INIT", "JK CAN %lu bit/s tx=%d rx=%d (listen, UART2 unused)", (unsigned long)pc::jkcan::kBitrate, PIN_CAN_TX, PIN_CAN_RX);
+#else
   uart.setRxBufferSize(1024);
 #if !POWERCELL_BMS_JKPB
   uart.begin(PIN_BMS_BAUD, SERIAL_8N1, PIN_BMS_RX, PIN_BMS_TX);
@@ -156,6 +224,7 @@ void begin() {
   LOGI("BMS", "INIT", "JK-PB frames %lu 8N1 rx=%d tx=%d", (unsigned long)JK_BMS_BAUD, PIN_BMS_RX, PIN_BMS_TX);
 #endif
 #endif
+#endif  // POWERCELL_BMS_JK_CAN
 }
 
 bool sample(pc::jk::Data &out, uint32_t *ageMs, uint32_t maxAgeMs) {
@@ -181,6 +250,36 @@ bool read(pc::jk::Data &out, uint32_t *ageMs) {
 }
 
 // TEMPORARY debug: pause the parser task and hex-dump up to n raw bytes from Serial2.
+#if POWERCELL_BMS_JK_CAN
+// BMS RAW on CAN images: pause the decoder and print received frames ("id x|s dlc data"), up to n data bytes.
+size_t rawDump(Print &out, size_t n, uint32_t timeoutMs) {
+  if (!canUp) { out.println("CAN not running"); return 0; }
+  paused = true;
+  uint32_t t0 = millis();
+  while (!idle && millis() - t0 < 400) delay(1);
+  size_t got = 0;
+  t0 = millis();
+  twai_message_t m;
+  while (got < n && millis() - t0 < timeoutMs) {
+    if (twai_receive(&m, pdMS_TO_TICKS(20)) != ESP_OK) continue;
+    out.printf("%08lX %c %u", (unsigned long)m.identifier, m.extd ? 'x' : 's', (unsigned)m.data_length_code);
+    for (int i = 0; i < m.data_length_code && i < 8; ++i) out.printf(" %02X", m.data[i]);
+    out.println();
+    got += m.data_length_code;
+  }
+  paused = false;
+  return got;
+}
+
+uint32_t canAlarmRaw(bool *seen) {
+  if (!mx) { if (seen) *seen = false; return 0; }
+  xSemaphoreTake(mx, portMAX_DELAY);
+  const uint32_t a = canAlarm; const bool s = canAlarmSeen;
+  xSemaphoreGive(mx);
+  if (seen) *seen = s;
+  return a;
+}
+#else
 size_t rawDump(Print &out, size_t n, uint32_t timeoutMs) {
   paused = true;
   uint32_t t0 = millis();
@@ -202,6 +301,7 @@ size_t rawDump(Print &out, size_t n, uint32_t timeoutMs) {
   paused = false;
   return got;
 }
+#endif  // POWERCELL_BMS_JK_CAN
 
 bool online() { pc::jk::Data d; return read(d); }
 

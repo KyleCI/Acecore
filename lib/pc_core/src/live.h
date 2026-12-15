@@ -23,6 +23,7 @@ const Model *models(size_t &count);
 // backend identity. "pc-dsp011-35kw" / "pc-stm01-35kw" -> "Prime Plus";
 // "pc-dsp011-5kw" / "pc-stm01-5kw" -> "Ultra";
 // "pc-dsp011-15kw" / "pc-stm01-15kw" -> "Prime" (1.5 kVA, 2.5.33). Otherwise nullptr.
+// v0.2 images (2.5.46-v02) also map pc-stm03-35kw / -5kw / -15kw the same way.
 const char *productNameForHardwareModel(const char *hardwareModel);
 
 enum class Source : uint8_t { None, Battery, Grid, Solar };

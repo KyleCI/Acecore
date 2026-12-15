@@ -137,7 +137,7 @@ class R(unittest.TestCase):
 class Prime15(unittest.TestCase):
     """2.5.33: Powercell Prime 1.5 kVA (pc-dsp011-15kw / pc-stm01-15kw, NVS PC1_5K). Provisional ratings."""
     def test_ota_models(self):
-        self.assertEqual(len(f.OTA_MODELS), 6)
+        self.assertEqual(len(f.OTA_MODELS), 9)  # 2.5.46-v02 added pc-stm03-*
         for m in ("pc-dsp011-15kw", "pc-stm01-15kw"):
             self.assertIn(m, f.OTA_MODELS)
             self.assertEqual(f.require_ota_model({"hardware_model": m}), m)
@@ -173,5 +173,24 @@ class Prime15(unittest.TestCase):
         # Existing pairs unchanged: a 15kw id is not mistaken for a 5kw id.
         self.assertIsNone(f.model_hw_mismatch_warning("PC5K", "pc-dsp011-5kw"))
         self.assertIsNone(f.model_hw_mismatch_warning("PC3_5K", "pc-stm01-35kw"))
+
+class BoardV02Stm03(unittest.TestCase):
+    """2.5.46-v02 (Caleb 15 Dec 2026): collector board v0.2 OTA models pc-stm03-*."""
+    def test_models(self):
+        for m in ("pc-stm03-5kw", "pc-stm03-35kw", "pc-stm03-15kw"):
+            self.assertIn(m, f.OTA_MODELS)
+            self.assertEqual(f.require_ota_model({"hardware_model": m}), m)
+            body = f.register_payload("F42DC9C090A8", "ab" * 32, "", "ACE-000009", "2.5.46-v02", m)
+            self.assertEqual(body["model"], m)
+        for bad in ("pc-stm02-5kw", "pc-stm03-5KW", "pc-stm3-5kw", "pc-stm03"):
+            with self.assertRaises(ValueError):
+                f.require_ota_model({"hardware_model": bad})
+
+    def test_warnings(self):
+        self.assertIsNone(f.model_hw_mismatch_warning("PC5K", "pc-stm03-5kw"))
+        self.assertIsNone(f.model_hw_mismatch_warning("PC3_5K", "pc-stm03-35kw"))
+        self.assertIsNone(f.model_hw_mismatch_warning("PC1_5K", "pc-stm03-15kw"))
+        self.assertIsNotNone(f.model_hw_mismatch_warning("PC3_5K", "pc-stm03-5kw"))
+        self.assertIsNotNone(f.model_hw_mismatch_warning("PC5K", "pc-stm03-15kw"))
 
 if __name__ == "__main__": unittest.main()

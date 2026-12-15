@@ -33,6 +33,7 @@
 #include "ota_boot.h"
 #include <string>
 #include <vector>
+#include <initializer_list>
 #include <cstddef>
 #include <algorithm>
 
@@ -2001,6 +2002,7 @@ static void test_payment_lock() {
 
 
 #include "live.h"
+#include "jk_can.h"
 static void feedText(pc::LegacyTextParser &p, const char *txt, pc::Stm32Status &out, int &pubs) {
   for (const char *c = txt; *c; ++c) if (p.feed((uint8_t)*c, out)) ++pubs;
 }
@@ -3461,7 +3463,7 @@ static int count_of(const std::string &h, const std::string &n) {
 }
 
 
-static void test_board_v02_envs_2545() {  // 2.5.45-v02: collector board v0.2 pin map, STM envs only
+static void test_board_v02_envs_2546() {  // 2.5.46-v02: collector board v0.2 pin map, STM envs only
   std::string ini = slurp("../../platformio.ini");
   std::vector<char> bufv(ini.begin(), ini.end()); bufv.push_back(0);
   char *buf = bufv.data();
@@ -3472,23 +3474,84 @@ static void test_board_v02_envs_2545() {  // 2.5.45-v02: collector board v0.2 pi
       char env[64], old_env[64], ver[96], model[64];
       snprintf(env, sizeof env, "esp32dev_stm01_%s%s_v02", r, k[0]);
       snprintf(old_env, sizeof old_env, "esp32dev_stm01_%s%s", r, k[0]);
-      snprintf(ver, sizeof ver, "POWERCELL_FIRMWARE_VERSION=\\\"2.5.45-v02%s\\\"", k[1]);
-      snprintf(model, sizeof model, "POWERCELL_HARDWARE_MODEL=\\\"pc-stm01-%s\\\"", r);
+      snprintf(ver, sizeof ver, "POWERCELL_FIRMWARE_VERSION=\\\"2.5.46-v02%s\\\"", k[1]);
+      char old_model[64];
+      snprintf(model, sizeof model, "POWERCELL_HARDWARE_MODEL=\\\"pc-stm03-%s\\\"", r);      // 2.5.46-v02: own OTA model
+      snprintf(old_model, sizeof old_model, "POWERCELL_HARDWARE_MODEL=\\\"pc-stm01-%s\\\"", r);
       const bool lora = strstr(k[0], "lora") != nullptr, jbd = strstr(k[0], "jbd") != nullptr;
       CHECK(flag_in_env(buf, env, "${common.board_v02}"));
       CHECK(flag_in_env(buf, env, ver));
       CHECK(flag_in_env(buf, env, model));
       CHECK(flag_in_env(buf, env, lora ? "${common.socket_link_lora}" : "${common.socket_link}\n"));
       CHECK(flag_in_env(buf, env, "${common.bms_jbd}") == jbd);
-      CHECK(flag_in_env(buf, old_env, model));
+      CHECK(flag_in_env(buf, old_env, old_model));
+      CHECK(!flag_in_env(buf, old_env, "pc-stm03"));
+      CHECK(!flag_in_env(buf, env, "pc-stm01"));
       CHECK(!flag_in_env(buf, old_env, "board_v02"));
-      CHECK(!flag_in_env(buf, old_env, "2.5.45"));
+      CHECK(flag_in_env(buf, old_env, "2.5.44"));
+      CHECK(!flag_in_env(buf, old_env, "2.5.46"));
     }
   }
   CHECK(!strstr(buf, "dsp011_5kw_v02") && !strstr(buf, "dsp011_35kw_v02") && !strstr(buf, "dsp011_15kw_v02"));
   CHECK(count_of(ini, "${common.board_v02}") == 12);
+  CHECK(count_of(ini, "POWERCELL_HARDWARE_MODEL=\\\"pc-stm03-") == 12);
 }
 
+
+static pc::jkcan::Frame jkf(uint32_t id, bool ext, std::initializer_list<uint8_t> b, uint8_t dlc = 8) {
+  pc::jkcan::Frame f; f.id = id; f.extended = ext; f.dlc = dlc;
+  size_t i = 0; for (uint8_t v : b) if (i < 8) f.data[i++] = v;
+  return f;
+}
+
+static void test_jk_can_2546() {  // 2.5.46-v02: JK BMS over CAN (Caleb's draft bms.cpp decode)
+  using namespace pc::jkcan;
+  Accumulator a;
+  CHECK(a.reading().cellCount == 0 && a.reading().tempCount == 0 && !a.reading().hasMosTemp && !a.reading().hasSoh);
+  CHECK(a.feed(jkf(kIdTemps, false, {0, 0, 0, 0, 75, 0, 0, 0})) == Feed::Stored);            // avg 25 C
+  CHECK(a.feed(jkf(kIdCapacity, true, {0xD2, 0x04, 0xF0, 0x0A, 0, 0, 0, 0})) == Feed::Stored); // 123.4 / 280.0 Ah
+  CHECK(a.feed(jkf(kIdRuntime, true, {0, 0, 0, 0, 0, 0, 97, 0})) == Feed::Stored);            // SOH 97
+  CHECK(a.feed(jkf(kIdStatus, true, {0x03, 0, 0, 0, 0, 0, 0, 0})) == Feed::Stored);           // CHG + DSG MOS on
+  CHECK(a.feed(jkf(kIdAlarm, false, {0x01, 0x02, 0x03, 0x04, 0, 0, 0, 0})) == Feed::Stored);  // raw alarms
+  CHECK(a.canAlarms() == 0x04030201u && a.sawAlarm());
+  // 0x2F4: 53.2 V (532), +12.5 A charge (4125), SOC 87 -> publishes
+  CHECK(a.feed(jkf(kIdVic, false, {0x14, 0x02, 0x1D, 0x10, 87, 0, 0, 0})) == Feed::Published);
+  const pc::jk::Data &d = a.reading();
+  CHECK(d.packMv == 53200 && d.currentMa == 12500 && d.soc == 87 && d.status == 1);
+  CHECK(d.powerMw == 665000);
+  CHECK(d.tempCount == 1); NEAR(d.tempC[0], 25.0f, 1e-4);
+  CHECK(d.remainMah == 123400 && d.fullMah == 280000);
+  CHECK(d.hasSoh && d.soh == 97 && d.chargeMos && d.dischargeMos);
+  CHECK(d.alarms == 0 && d.cellCount == 0 && !d.hasMosTemp && d.cycles == 0);
+  // -30.0 A discharge (3700); +0.1 A (4001) and -0.2 A (3998) are standby; -0.3 A (3997) discharging
+  CHECK(a.feed(jkf(kIdVic, false, {0x14, 0x02, 0x74, 0x0E, 50})) == Feed::Published);
+  CHECK(a.reading().currentMa == -30000 && a.reading().status == 2 && a.reading().powerMw == -1596000);
+  CHECK(a.feed(jkf(kIdVic, false, {0x14, 0x02, 0xA1, 0x0F, 50})) == Feed::Published && a.reading().status == 0);
+  CHECK(a.feed(jkf(kIdVic, false, {0x14, 0x02, 0x9E, 0x0F, 50})) == Feed::Published && a.reading().status == 0);
+  CHECK(a.feed(jkf(kIdVic, false, {0x14, 0x02, 0x9D, 0x0F, 50})) == Feed::Published && a.reading().status == 2);
+  // implausible readings are refused and keep the last good values
+  CHECK(a.feed(jkf(kIdVic, false, {0x14, 0x02, 0xA0, 0x0F, 101})) == Feed::Rejected);
+  CHECK(a.feed(jkf(kIdVic, false, {0x00, 0x00, 0xA0, 0x0F, 50})) == Feed::Rejected);
+  CHECK(a.reading().soc == 50 && a.reading().packMv == 53200);
+  // wrong frame kind, short DLC, RTR and unknown ids are ignored
+  CHECK(a.feed(jkf(kIdVic, true, {0x14, 0x02, 0xA0, 0x0F, 10})) == Feed::Ignored);
+  CHECK(a.feed(jkf(kIdCapacity, false, {1, 2, 3, 4})) == Feed::Ignored);
+  CHECK(a.feed(jkf(kIdVic, false, {0x14, 0x02, 0xA0, 0x0F, 10}, 5)) == Feed::Ignored);
+  pc::jkcan::Frame r = jkf(kIdVic, false, {0x14, 0x02, 0xA0, 0x0F, 10}); r.rtr = true;
+  CHECK(a.feed(r) == Feed::Ignored);
+  CHECK(a.feed(jkf(kIdCellMinMax, false, {1, 2, 3, 4, 5, 6, 7, 8})) == Feed::Ignored);  // not decoded (draft neither)
+  CHECK(a.feed(jkf(0x123, false, {})) == Feed::Ignored);
+  CHECK(a.reading().soc == 50);
+  CHECK(!strcmp(feedName(Feed::Published), "published") && kBitrate == 250000);
+  Accumulator b;  // full-scale values stay in range
+  CHECK(b.feed(jkf(kIdVic, false, {0xFF, 0xFF, 0xFF, 0xFF, 100})) == Feed::Published);
+  CHECK(b.reading().packMv == 6553500 && b.reading().currentMa == 6153500);
+  // v0.2 OTA models -> same product names (PC_LIVE_STM03 in host tests, POWERCELL_BOARD_V02 in images)
+  CHECK(!strcmp(pc::live::productNameForHardwareModel("pc-stm03-5kw"), "Ultra"));
+  CHECK(!strcmp(pc::live::productNameForHardwareModel("pc-stm03-35kw"), "Prime Plus"));
+  CHECK(!strcmp(pc::live::productNameForHardwareModel("pc-stm03-15kw"), "Prime"));
+  CHECK(!pc::live::productNameForHardwareModel("pc-stm02-5kw") && !pc::live::productNameForHardwareModel("pc-stm03-5KW"));
+}
 static void test_prime_15_2533() {  // 2.5.33: Powercell Prime 1.5 kVA, PROVISIONAL ratings scaled from 3.5 kVA
   using namespace pc::live;
   CHECK(!strcmp(productNameForHardwareModel("pc-dsp011-15kw"), "Prime"));
@@ -4042,7 +4105,7 @@ int main() {
   test_sha256(); test_passcode(); test_limiter(); test_pairs_sessions(); test_wifi_ap_policy(); test_wifi_scan_ctl(); test_sd_mount_dram(); test_heap_headroom_2530(); test_factory_reset_scope(); test_ws_rules();
   test_legacy_event_lines(); test_events_engine(); test_lora_proto(); test_socket_rules();
   test_payment_lock(); test_ac_limit_events(); test_lan_ota(); test_stm_save_interval(); test_ota_errors(); test_ota_boot(); test_ota_task_stage(); test_ota_stale_job(); test_ota_check_now();
-  test_false_alerts_2531(); test_product_names_2532(); test_prime_15_2533(); test_socket_power_2536(); test_dsp_lora_2538(); test_dsp_socket_rules_2539(); test_espnow_2540(); test_aceplug_espnow_110(); test_jbd_envs_2540(); test_lora_envs_2542(); test_board_v02_envs_2545();
+  test_false_alerts_2531(); test_product_names_2532(); test_prime_15_2533(); test_socket_power_2536(); test_dsp_lora_2538(); test_dsp_socket_rules_2539(); test_espnow_2540(); test_aceplug_espnow_110(); test_jbd_envs_2540(); test_lora_envs_2542(); test_board_v02_envs_2546(); test_jk_can_2546();
   printf("%d passed, %d failed\n", g_pass, g_fail);
   return g_fail ? 1 : 0;
 }

@@ -47,7 +47,9 @@ CSV_FIELDS = ["serial", "device_id", "mac", "gw_name", "ap_ssid", "fw", "registe
 # Compile-time OTA models. Not the NVS --model values PC3K/PC3_5K/PC5K/PC10K/PC1_5K.
 # 2.5.33: -15kw is Powercell Prime 1.5 kVA (ratings provisional, scaled from 3.5 kVA).
 OTA_MODELS = ("pc-dsp011-5kw", "pc-dsp011-35kw", "pc-dsp011-15kw",
-              "pc-stm01-5kw", "pc-stm01-35kw", "pc-stm01-15kw")
+              "pc-stm01-5kw", "pc-stm01-35kw", "pc-stm01-15kw",
+              # 2.5.46-v02 (Caleb 15 Dec 2026): collector board v0.2 has its own OTA models.
+              "pc-stm03-5kw", "pc-stm03-35kw", "pc-stm03-15kw")
 
 
 # ---------- pure helpers (unit tested) ----------

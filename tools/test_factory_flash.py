@@ -20,6 +20,9 @@ class Models(unittest.TestCase):
         self.assertEqual(ff.nvs_model_for("pc-stm01-35kw"), "PC3_5K")
         self.assertEqual(ff.nvs_model_for("pc-dsp011-15kw"), "PC1_5K")
         self.assertEqual(ff.nvs_model_for("pc-stm01-15kw"), "PC1_5K")
+        self.assertEqual(ff.nvs_model_for("pc-stm03-5kw"), "PC5K")    # 2.5.46-v02 board v0.2
+        self.assertEqual(ff.nvs_model_for("pc-stm03-35kw"), "PC3_5K")
+        self.assertEqual(ff.nvs_model_for("pc-stm03-15kw"), "PC1_5K")
         self.assertEqual(set(ff.NVS_MODEL), set(f.OTA_MODELS))
         for m in ff.NVS_MODEL.values():
             self.assertIn(m, f.MODELS)
@@ -36,6 +39,13 @@ class Models(unittest.TestCase):
             ff.check_image(b"nothing", "pc-dsp011-5kw")
         with self.assertRaises(ff.FlashError):
             ff.check_image(img + b"POWERCELL_FW|collector|pc-stm01-5kw|2.5.36|END", "pc-dsp011-5kw")
+        # 2.5.46-v02: a board v0.2 image (pc-stm03) is refused for an older pc-stm01 board and vice versa.
+        v02 = b"\xff" * 64 + b"POWERCELL_FW|collector|pc-stm03-5kw|2.5.46-v02-lora|END\x00"
+        self.assertEqual(ff.check_image(v02, "pc-stm03-5kw"), "2.5.46-v02-lora")
+        with self.assertRaises(ff.FlashError):
+            ff.check_image(v02, "pc-stm01-5kw")
+        with self.assertRaises(ff.FlashError):
+            ff.check_image(b"\xff" * 64 + b"POWERCELL_FW|collector|pc-stm01-5kw|2.5.44|END\x00", "pc-stm03-5kw")
 
     def test_find_image_does_not_confuse_5kw_and_15kw(self):
         d = tempfile.mkdtemp()

@@ -57,6 +57,8 @@ NVS_MODEL = {
     "pc-dsp011-5kw": "PC5K", "pc-stm01-5kw": "PC5K",
     "pc-dsp011-35kw": "PC3_5K", "pc-stm01-35kw": "PC3_5K",
     "pc-dsp011-15kw": "PC1_5K", "pc-stm01-15kw": "PC1_5K",
+    # 2.5.46-v02: collector board v0.2 (own OTA models, same NVS ratings)
+    "pc-stm03-5kw": "PC5K", "pc-stm03-35kw": "PC3_5K", "pc-stm03-15kw": "PC1_5K",
 }
 assert set(NVS_MODEL) == set(factory.OTA_MODELS)
 FLASH_ARGS = ["--flash_mode", "dio", "--flash_freq", "40m", "--flash_size", "4MB"]
