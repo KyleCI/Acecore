@@ -25,21 +25,16 @@
 // UART1 <-> STM32 (draft: INVERTER_UART Serial1, 9600, INVERTER_RX 35, INVERTER_TX 33).
 #define PIN_STM32_RX 35   // ESP RX <- STM32 TX. Input-only pad, no internal pull-up.
 #define PIN_STM32_TX 33   // ESP TX -> STM32 RX
-// STM32 OTA (draft: NRST 26, BOOT 2). Firmware drives BOOT0 LOW at boot (STM32 runs from flash)
+// STM32 OTA (draft: NRST 26, BOOT 2). VP Hardware 16 Dec 2026: on the v0.2 schematic IO2 goes to STM32 PB5
+// (net BOOT-SELECT); STM32 BOOT0 goes only to jumper J5. Firmware drives BOOT-SELECT LOW at boot
 // and leaves NRST untouched (high-Z, STM32 runs). No STM32 bootloader flashing in this build.
 #define PIN_STM32_NRST 26
-#define PIN_STM32_BOOT0 2 // strapping pin: only driven after the ESP32 has booted
+#define PIN_STM32_BOOT_SELECT 2 // IO2 -> STM32 PB5, net BOOT-SELECT. IO2 is a strapping pin: only driven after the ESP32 has booted
 
-// BMS. JK images (2.5.46-v02, Caleb "BMS is over can"): JK native CAN on TWAI, PIN_CAN_TX / PIN_CAN_RX
-// below, 250 kbit/s; UART2 17/16 is free (-1). JBD images: JBD UART poller on UART2 RX 17 / TX 16, 9600.
-#if POWERCELL_BMS_JK_CAN
+// BMS (2.5.46-v02, Caleb "BMS is over can"; 2.5.47-v02 "no jbd"): JK native CAN on TWAI, PIN_CAN_TX /
+// PIN_CAN_RX below, 250 kbit/s. UART2 17/16 is not used on v0.2 (-1).
 #define PIN_BMS_RX -1
 #define PIN_BMS_TX -1
-#else
-#define PIN_BMS_RX 17
-#define PIN_BMS_TX 16
-#define PIN_BMS_BAUD JBD_BMS_BAUD
-#endif
 
 // Output: draft RELAY 27 (LOW at boot, HIGH = output on). The firmware's PWR_KEY role moves here
 // (old boards: IO15 -> Q7 -> STM32 PB4). IO15 is now the LoRa RESET.
@@ -53,7 +48,7 @@
 #define PIN_I2C_SCL 21
 
 // CAN (draft: CAN_RX GPIO4, CAN_TX GPIO5) to the SN65HVD230/VP230 transceiver. JK images run the TWAI
-// driver on these pins (JK BMS over CAN). JBD images leave them alone. IO5 is a strapping pin.
+// driver on these pins (JK BMS over CAN, the only BMS on v0.2). IO5 is a strapping pin.
 #define PIN_CAN_RX 4
 #define PIN_CAN_TX 5
 
@@ -75,22 +70,19 @@
 
 // ---- Compile-time conflict checks -------------------------------------------
 static_assert(PIN_STM32_RX == 35 && PIN_STM32_TX == 33, "v0.2 STM32 UART: RX 35, TX 33 (draft)");
-static_assert(PIN_STM32_NRST == 26 && PIN_STM32_BOOT0 == 2, "v0.2 STM32 OTA: NRST 26, BOOT0 2 (draft)");
-#if POWERCELL_BMS_JK_CAN
-static_assert(PIN_BMS_RX == -1 && PIN_BMS_TX == -1, "v0.2 JK: BMS over CAN, UART2 17/16 free");
-#else
-static_assert(PIN_BMS_RX == 17 && PIN_BMS_TX == 16, "v0.2 JBD: BMS UART RX 17, TX 16");
-#endif
+static_assert(PIN_STM32_NRST == 26 && PIN_STM32_BOOT_SELECT == 2, "v0.2 STM32 OTA: NRST 26, BOOT-SELECT 2 (draft BOOT 2)");
+static_assert(POWERCELL_BMS_JK_CAN == 1, "v0.2: JK BMS over CAN only");
+static_assert(PIN_BMS_RX == -1 && PIN_BMS_TX == -1, "v0.2: BMS over CAN, UART2 17/16 unused");
 static_assert(PIN_CAN_TX == 5 && PIN_CAN_RX == 4, "v0.2 CAN TX 5, RX 4 (draft)");
 static_assert(PIN_I2C_SDA == 22 && PIN_I2C_SCL == 21, "v0.2 I2C: SDA 22, SCL 21 (draft)");
 static_assert(PIN_LORA_CS == 32 && PIN_LORA_RST == 15 && PIN_LORA_DIO0 == 34, "v0.2 LoRa: CS 32, RST 15, DIO0 34 (draft)");
 static_assert(PIN_RELAY == 27 && PIN_PWR_LIGHT == 25, "v0.2 RELAY 27, LIGHTS 25 (draft)");
 static_assert(PIN_LED_RED == 12 && PIN_LED_YELLOW == 13 && PIN_LED_GREEN == 14, "v0.2 LEDs R12 Y13 G14 (draft)");
 static_assert(PIN_STM32_TX < 34 && PIN_LORA_CS < 34 && PIN_LORA_RST < 34 && PIN_RELAY < 34 && PIN_PWR_LIGHT < 34 &&
-              PIN_LED_RED < 34 && PIN_LED_YELLOW < 34 && PIN_LED_GREEN < 34 && PIN_STM32_BOOT0 < 34 && PIN_BMS_TX < 34,
+              PIN_LED_RED < 34 && PIN_LED_YELLOW < 34 && PIN_LED_GREEN < 34 && PIN_STM32_BOOT_SELECT < 34 && PIN_BMS_TX < 34,
               "outputs must not be on input-only IO34..39");
 namespace powercell_v02_pins {
-constexpr int kAll[] = {PIN_STM32_RX, PIN_STM32_TX, PIN_STM32_NRST, PIN_STM32_BOOT0, PIN_BMS_RX, PIN_BMS_TX,
+constexpr int kAll[] = {PIN_STM32_RX, PIN_STM32_TX, PIN_STM32_NRST, PIN_STM32_BOOT_SELECT, PIN_BMS_RX, PIN_BMS_TX,
                         PIN_RELAY, PIN_PWR_LIGHT, PIN_I2C_SDA, PIN_I2C_SCL, PIN_CAN_RX, PIN_CAN_TX,
                         PIN_SPI_SCK, PIN_SPI_MISO, PIN_SPI_MOSI, PIN_LORA_CS, PIN_LORA_RST, PIN_LORA_DIO0,
                         PIN_LED_RED, PIN_LED_YELLOW, PIN_LED_GREEN};

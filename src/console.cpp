@@ -60,8 +60,8 @@ void info() {
   // OTA identity. Separate from model= above, which is the NVS PC3K/PC3_5K/PC5K/PC10K/PC1_5K setting.
   Serial.printf("hardware_model=%s\n", POWERCELL_HARDWARE_MODEL);
 #if POWERCELL_BOARD_V02
-  Serial.printf("board=v0.2 stm32 rx=%d tx=%d boot0=%d nrst=%d relay=%d lights=%d i2c sda=%d scl=%d lora cs=%d rst=%d dio0=%d can rx=%d tx=%d\n",
-                PIN_STM32_RX, PIN_STM32_TX, PIN_STM32_BOOT0, PIN_STM32_NRST, PIN_RELAY, PIN_PWR_LIGHT, PIN_I2C_SDA, PIN_I2C_SCL,
+  Serial.printf("board=v0.2 stm32 rx=%d tx=%d boot_select=%d nrst=%d relay=%d lights=%d i2c sda=%d scl=%d lora cs=%d rst=%d dio0=%d can rx=%d tx=%d\n",
+                PIN_STM32_RX, PIN_STM32_TX, PIN_STM32_BOOT_SELECT, PIN_STM32_NRST, PIN_RELAY, PIN_PWR_LIGHT, PIN_I2C_SDA, PIN_I2C_SCL,
                 PIN_LORA_CS, PIN_LORA_RST, PIN_LORA_DIO0, PIN_CAN_RX, PIN_CAN_TX);
 #endif
 #if POWERCELL_BMS_JK_CAN

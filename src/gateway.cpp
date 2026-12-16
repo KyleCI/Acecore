@@ -83,10 +83,10 @@ void earlyInit() {
   digitalWrite(PIN_PWR_KEY, LOW);
   pinMode(PIN_PWR_KEY, OUTPUT);
 #if POWERCELL_BOARD_V02
-  // v0.2 STM32 OTA lines: BOOT0 (IO2) LOW so the STM32 always boots its flash; NRST (IO26) left high-Z.
-  digitalWrite(PIN_STM32_BOOT0, LOW);
-  pinMode(PIN_STM32_BOOT0, OUTPUT);
-  digitalWrite(PIN_STM32_BOOT0, LOW);
+  // v0.2 STM32 OTA lines: BOOT-SELECT (IO2 -> STM32 PB5) LOW so the STM32 always boots its flash; NRST (IO26) left high-Z.
+  digitalWrite(PIN_STM32_BOOT_SELECT, LOW);
+  pinMode(PIN_STM32_BOOT_SELECT, OUTPUT);
+  digitalWrite(PIN_STM32_BOOT_SELECT, LOW);
 #endif
 #endif
 }

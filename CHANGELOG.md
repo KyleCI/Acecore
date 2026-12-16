@@ -1,5 +1,16 @@
 # Collector firmware changelog
 
+## 2.5.47-v02 / 2.5.47-v02-lora (Caleb 16 Dec 2026) - v0.2: no JBD, envs renamed esp32dev_stm03_*
+
+Caleb: "no jbd, change build names". On top of 2.5.46-v02 (5c324e9), branch `cursor/collector-pinv2`. Build and host tests only. Not flashed, not published.
+
+- Removed the 6 JBD v0.2 envs. v0.2 is JK over CAN only. `config.h` refuses to build a v0.2 image with POWERCELL_BMS_JBD=1; `pins_v02.h` drops the JBD UART branch (BMS UART pins -1 on v0.2).
+- Renamed the v0.2 envs: `esp32dev_stm01_<rating>[_lora]_v02` -> `esp32dev_stm03_<rating>[_lora]` (ratings 5kw, 35kw, 15kw). 6 v0.2 envs. OTA models stay pc-stm03-*.
+- Version 2.5.47-v02 / 2.5.47-v02-lora.
+- VP Hardware: on the v0.2 schematic IO2 goes to STM32 PB5 (net BOOT-SELECT); STM32 BOOT0 goes only to jumper J5. `PIN_STM32_BOOT0` renamed `PIN_STM32_BOOT_SELECT`; comments updated. Still driven LOW at boot. No other pin changed.
+- Host tests updated: `test_board_v02_envs_2547` checks the 6 new names, versions and models; v0.2 + JBD is now an expected-failure build.
+- The 24 older envs (stm01, DSP, JBD, LoRa) are unchanged.
+
 ## 2.5.46-v02 / 2.5.46-v02-jbd / 2.5.46-v02-lora / 2.5.46-v02-jbd-lora (Caleb 15 Dec 2026 18:01 WAT) - v0.2: own OTA model pc-stm03, JK BMS over CAN
 
 Caleb: "Let the new model be 03 instead of 02. No more DSP for this, BMS is over can." On top of 2.5.45-v02 (0426269), branch `cursor/collector-pinv2`. Build and host tests only. Not flashed, not published.

@@ -120,12 +120,15 @@
 #endif
 // 2.5.46-v02 (Caleb 15 Dec 2026, "BMS is over can"): on collector board v0.2 the JK BMS is read over
 // CAN (ESP32 TWAI, TX IO5 / RX IO4, 250 kbit/s, src/bms.cpp + lib/pc_core/src/jk_can.*). UART2 17/16 is
-// not used by JK v0.2 images. The JBD v0.2 images stay on the UART poller (no JBD CAN protocol known).
+// not used by v0.2 images. 2.5.47-v02 (Caleb 16 Dec 2026, "no jbd"): v0.2 is JK over CAN only.
 #ifndef POWERCELL_BMS_JK_CAN
 #define POWERCELL_BMS_JK_CAN (POWERCELL_BOARD_V02 && POWERCELL_BMS_JKPB)
 #endif
 #if POWERCELL_BMS_JK_CAN && !(POWERCELL_BOARD_V02 && POWERCELL_BMS_JKPB)
 #error "POWERCELL_BMS_JK_CAN needs collector board v0.2 and the JK BMS"
+#endif
+#if POWERCELL_BOARD_V02 && POWERCELL_BMS_JBD
+#error "Collector board v0.2 is JK over CAN only: no JBD v0.2 image (Caleb 16 Dec 2026)"
 #endif
 // 2.5.40 (Caleb 19 Nov 2026 14:31 WAT): smart sockets over ESP-NOW, LoRa off, on all six images
 // (platformio.ini ${common.socket_link}: FEATURE_LORA=0 FEATURE_ESPNOW_SOCKETS=1). The LoRa code stays
